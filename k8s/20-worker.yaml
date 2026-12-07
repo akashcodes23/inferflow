@@ -1,0 +1,36 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: worker, namespace: inferflow}
+spec:
+  replicas: 2
+  selector: {matchLabels: {app: worker}}
+  template:
+    metadata:
+      labels: {app: worker}
+      annotations: {prometheus.io/scrape: "true", prometheus.io/port: "8001", prometheus.io/path: /metrics}
+    spec:
+      containers:
+        - name: worker
+          image: ghcr.io/akashcodes23/inferflow:latest
+          ports: [{containerPort: 8001}]
+          envFrom: [{configMapRef: {name: inferflow-config}}]
+          env:
+            - {name: SERVICE, value: worker}
+            - {name: PORT, value: "8001"}
+            - {name: WORKER_ID, valueFrom: {fieldRef: {fieldPath: metadata.name}}}
+            - {name: POD_IP, valueFrom: {fieldRef: {fieldPath: status.podIP}}}
+            - {name: ADVERTISE_URL, value: "http://$(POD_IP):8001"}
+          resources: {requests: {cpu: 250m, memory: 256Mi}, limits: {memory: 512Mi}}
+          readinessProbe: {httpGet: {path: /healthz, port: 8001}, periodSeconds: 5}
+          livenessProbe: {httpGet: {path: /healthz, port: 8001}, initialDelaySeconds: 10, periodSeconds: 10}
+---
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata: {name: worker, namespace: inferflow}
+spec:
+  scaleTargetRef: {apiVersion: apps/v1, kind: Deployment, name: worker}
+  minReplicas: 2
+  maxReplicas: 10
+  metrics:
+    - type: Resource
+      resource: {name: cpu, target: {type: Utilization, averageUtilization: 70}}

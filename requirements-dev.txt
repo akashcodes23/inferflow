@@ -1,0 +1,6 @@
+-r requirements.txt
+pytest==8.3.4
+pytest-asyncio==0.25.0
+fakeredis==2.26.2
+onnx==1.17.0
+onnxruntime==1.20.1

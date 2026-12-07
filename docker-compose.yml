@@ -1,0 +1,43 @@
+services:
+  redis:
+    image: redis:7-alpine
+    healthcheck: {test: ["CMD", "redis-cli", "ping"], interval: 3s, retries: 10}
+
+  worker1: &worker
+    build: .
+    environment: &worker-env
+      SERVICE: worker
+      PORT: "8001"
+      REDIS_URL: redis://redis:6379/0
+      WORKER_ID: worker1
+      ADVERTISE_URL: http://worker1:8001
+      MODEL_BACKEND: ${MODEL_BACKEND:-hash-embed}
+      MAX_BATCH_SIZE: "16"
+      MAX_WAIT_MS: "10"
+    depends_on: {redis: {condition: service_healthy}}
+
+  worker2:
+    <<: *worker
+    environment:
+      <<: *worker-env
+      WORKER_ID: worker2
+      ADVERTISE_URL: http://worker2:8001
+
+  gateway:
+    build: .
+    ports: ["8000:8000"]
+    environment:
+      SERVICE: gateway
+      REDIS_URL: redis://redis:6379/0
+      API_KEYS: ${API_KEYS:-dev-key:dev}
+      RATE_LIMIT: "600"
+      HALLUCISENSE_URL: ${HALLUCISENSE_URL:-}
+      HALLUCISENSE_PATH: ${HALLUCISENSE_PATH:-/api/score}
+      HALLUCISENSE_API_KEY: ${HALLUCISENSE_API_KEY:-}
+    depends_on: [worker1, worker2]
+
+  prometheus:
+    image: prom/prometheus:v2.55.1
+    ports: ["9090:9090"]
+    volumes: ["./monitoring/prometheus.yml:/etc/prometheus/prometheus.yml:ro"]
+    depends_on: [gateway]
