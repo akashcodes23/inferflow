@@ -119,14 +119,16 @@ Measured with `onnx-text` (`models/minilm`, `all-MiniLM-L6-v2`) on **Apple M4 (1
 |---:|---:|---:|---:|---:|---:|---:|---:|
 | 1 | 1 | 6 | 205.7 | 309.3 | 319.3 | 406.0 | 1.00 |
 | 1 | 2 | 3 | 202.0 | 496.2 | 591.9 | 606.4 | 1.00 |
-| 1 | 4 | 1 | 121.8 | 349.7 | 1545.4 | 2342.6 | 1.00 |
+| 1 | 3 | 2 | 217.5 | 183.2 | 906.1 | 1545.2 | 1.00 |
 | 16 | 1 | 6 | 111.9 | 371.8 | 1733.8 | 2825.6 | 2.32 |
 | 16 | 2 | 3 | 111.5 | 377.1 | 1746.7 | 2616.0 | 1.64 |
-| 16 | 4 | 1 | 102.2 | 410.1 | 1916.7 | 3054.3 | 1.39 |
+| 16 | 3 | 2 | 176.4 | 228.9 | 1109.5 | 1865.8 | 1.63 |
 
 **What these runs show:**
-- **Thread pinning fixes the 2-worker oversubscription collapse:** Without pinning, `W=2` drops from `165.8` to `121.6 req/s` (`p95=1508.9 ms`, `p99=2430.5 ms`). Pinning `ORT_INTRA_OP_THREADS = floor(6 / W)` keeps `W=2` (`3` threads/worker) at `202.0 req/s` (vs `205.7 req/s` at `W=1`, `6` threads) and cuts tail latency from `1508.9 / 2430.5 ms` down to `591.9 / 606.4 ms`. At `W=4` (`1` thread/worker), the 4 workers receive 4 total threads instead of 6 and share the 10-core host with 2 gateway workers, Redis, and the load generator, so throughput drops to `121.8 req/s`.
-- **Batching does not help on CPU here:** Enabling `MAX_BATCH_SIZE=16` drops throughput (`205.7` -> `111.9 req/s` at `W=1, threads=6`) and increases `p99` (`406.0` -> `2825.6 ms`). Direct `OnnxTextModel` measurements on the 24-word inputs show padding waste is modest (`0.0%` at `bs=1` to `8.7%` at `bs=16`: `31.50` real vs `34.52` padded tokens/item), while per-item CPU inference time stays nearly flat (`3.73 ms/item` at `bs=1`, `3.67 ms/item` at `bs=4`, `3.81 ms/item` at `bs=16`; `262–295 items/s`). Batching adds queue wait and larger execution bursts (`60.91 ms/batch` at `bs=16`) without reducing compute per item.
+- **Thread pinning (`W * threads = 6`):** Without pinning, `W=2` drops from `165.8` to `121.6 req/s` (`p95=1508.9 ms`, `p99=2430.5 ms`). Pinning `ORT_INTRA_OP_THREADS = floor(6 / W)` keeps throughput at `205.7` (`W=1`), `202.0` (`W=2`, `p99=606.4 ms`), and `217.5 req/s` (`W=3`, `p50=183.2 ms`) for `MAX_BATCH_SIZE=1`, and raises `MAX_BATCH_SIZE=16` at `W=3` to `176.4 req/s`.
+- **Where the `MAX_BATCH_SIZE=16` throughput gap goes:** Per-batch instrumentation (`W=1, threads=6, 64 keys`) shows `DynamicBatcher._collect()` spends `7.11–10.96 ms` of idle queue wait per batch on underfilled batches (`mean_batch=2.86`; `1,739` of `1,749` batches had `<16` items), while per-item CPU model time stays nearly flat (`3.56–4.46 ms/item`). Direct `OnnxTextModel` measurements show padding waste is `0.0%` at `bs=1` to `8.7%` at `bs=16` (`3.73` vs `3.81 ms/item`).
+- **ORT re-planning ruled out:** Under the same `W=1, threads=6` load, `enable_mem_pattern=False` (`153.8 req/s`), `enable_mem_pattern=False` + `enable_cpu_mem_arena=False` (`144.5 req/s`), and shape bucketing to power-of-2 batch × multiple-of-16 seq (`147.7 req/s`, `mean_batch=6.14`) all stayed near `baseline` (`145.1 req/s`).
+- **HTTP keep-alive `ReadError`:** A single `ReadError` (`4999/5000`) occurred in an earlier run when both `uvicorn` (`--timeout-keep-alive` default 5s) and `httpx` (`keepalive_expiry` default 5s) expired idle connections simultaneously; `Dockerfile` and `scripts/benchmark.py` now set `--timeout-keep-alive 30` on `uvicorn`.
 
 ### Chaos test (keyless `SIGKILL` failover)
 

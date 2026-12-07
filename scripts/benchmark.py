@@ -368,10 +368,11 @@ def _run_matrix(
     variant_name: str,
     routing_keys: int,
     cores_for_workers: int | None = None,
+    worker_counts: list[int] | None = None,
 ) -> list[dict]:
     cells: list[dict] = []
     for max_batch_size in BATCH_SIZES:
-        for num_workers in WORKER_COUNTS:
+        for num_workers in (worker_counts or WORKER_COUNTS):
             ort_threads = max(1, cores_for_workers // num_workers) if cores_for_workers else None
             runs = []
             for rep in range(1, REPETITIONS + 1):
@@ -412,6 +413,7 @@ def _run_matrix(
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--pinned-only", action="store_true", help="Only run thread-pinned 64-key matrix and merge into results")
+    parser.add_argument("--replace-w3", action="store_true", help="Run only W=3/threads=2 and replace W=4 in pinned_64_keys")
     parser.add_argument("--cores-for-workers", type=int, default=6)
     args = parser.parse_args()
 
@@ -422,20 +424,39 @@ def main() -> None:
     json_path = out_dir / "benchmarks.json"
 
     variants: dict[str, list[dict]] = {}
-    if args.pinned_only and json_path.is_file():
+    if (args.pinned_only or args.replace_w3) and json_path.is_file():
         existing = json.loads(json_path.read_text())
         variants = existing.get("variants", {})
 
     with managed_redis() as redis_url:
-        if not args.pinned_only:
-            variants["keyless"] = _run_matrix(redis_url, "keyless", 0)
-            variants["64_keys"] = _run_matrix(redis_url, "64_keys", 64)
-        variants["pinned_64_keys"] = _run_matrix(
-            redis_url,
-            "pinned_64_keys",
-            64,
-            cores_for_workers=args.cores_for_workers,
-        )
+        if args.replace_w3:
+            w3_cells = _run_matrix(
+                redis_url,
+                "pinned_64_keys",
+                64,
+                cores_for_workers=args.cores_for_workers,
+                worker_counts=[3],
+            )
+            w3_by_bs = {c["max_batch_size"]: c for c in w3_cells}
+            existing_pinned = [c for c in variants.get("pinned_64_keys", []) if c["workers"] != 4]
+            updated = []
+            for bs in BATCH_SIZES:
+                for c in existing_pinned:
+                    if c["max_batch_size"] == bs and c["workers"] != 3:
+                        updated.append(c)
+                updated.append(w3_by_bs[bs])
+            variants["pinned_64_keys"] = updated
+        else:
+            if not args.pinned_only:
+                variants["keyless"] = _run_matrix(redis_url, "keyless", 0)
+                variants["64_keys"] = _run_matrix(redis_url, "64_keys", 64)
+            variants["pinned_64_keys"] = _run_matrix(
+                redis_url,
+                "pinned_64_keys",
+                64,
+                cores_for_workers=args.cores_for_workers,
+                worker_counts=[1, 2, 3],
+            )
 
     payload = {"system": sys_info, "variants": variants}
     json_path.write_text(json.dumps(payload, indent=2) + "\n")
