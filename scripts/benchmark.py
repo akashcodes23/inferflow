@@ -1,0 +1,358 @@
+"""Benchmark InferFlow (onnx-text) across MAX_BATCH_SIZE x worker count matrix."""
+from __future__ import annotations
+
+import asyncio
+import collections
+import contextlib
+import json
+import os
+import platform
+import random
+import shutil
+import socket
+import statistics
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+import httpx
+import redis as sync_redis
+
+WORDS = "alpha beta gamma delta model latency batch queue token vector cache shard node cluster".split()
+BATCH_SIZES = [1, 16]
+WORKER_COUNTS = [1, 2, 4]
+CONCURRENCY = 64
+WARMUP_REQUESTS = 500
+MEASURE_REQUESTS = 5000
+REPETITIONS = 3
+
+
+def _free_port() -> int:
+    with socket.socket() as s:
+        s.bind(("127.0.0.1", 0))
+        return int(s.getsockname()[1])
+
+
+def _port_open(port: int) -> bool:
+    with socket.socket() as s:
+        s.settimeout(0.2)
+        return s.connect_ex(("127.0.0.1", port)) == 0
+
+
+def _cpu_model() -> str:
+    if platform.system() == "Darwin":
+        with contextlib.suppress(Exception):
+            out = subprocess.check_output(["sysctl", "-n", "machdep.cpu.brand_string"], text=True).strip()
+            if out:
+                return out
+    elif platform.system() == "Linux":
+        with contextlib.suppress(Exception):
+            for line in Path("/proc/cpuinfo").read_text().splitlines():
+                if line.lower().startswith("model name"):
+                    return line.split(":", 1)[1].strip()
+    return platform.processor() or "unknown"
+
+
+def _system_info() -> dict:
+    return {
+        "cpu_model": _cpu_model(),
+        "cpu_cores": os.cpu_count(),
+        "os": platform.platform(),
+        "python_version": platform.python_version(),
+        "model_backend": "onnx-text",
+        "model_path": "models/minilm",
+        "concurrency": CONCURRENCY,
+        "warmup_requests": WARMUP_REQUESTS,
+        "measure_requests": MEASURE_REQUESTS,
+        "repetitions": REPETITIONS,
+    }
+
+
+@contextlib.contextmanager
+def managed_redis():
+    if os.getenv("REDIS_URL"):
+        yield os.environ["REDIS_URL"]
+        return
+    binary = shutil.which("redis-server")
+    if not binary:
+        raise RuntimeError("redis-server not found in PATH and REDIS_URL not set")
+    port = _free_port()
+    proc = subprocess.Popen(
+        [binary, "--port", str(port), "--save", "", "--appendonly", "no"],
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+    )
+    try:
+        for _ in range(50):
+            if _port_open(port):
+                break
+            time.sleep(0.1)
+        else:
+            raise RuntimeError("redis-server failed to start")
+        yield f"redis://127.0.0.1:{port}/0"
+    finally:
+        proc.terminate()
+        with contextlib.suppress(subprocess.TimeoutExpired):
+            proc.wait(timeout=5)
+
+
+def _wait_http(url: str, timeout_s: float = 30.0) -> None:
+    deadline = time.monotonic() + timeout_s
+    while time.monotonic() < deadline:
+        try:
+            r = httpx.get(url, timeout=1.0)
+            if r.status_code == 200:
+                return
+        except httpx.HTTPError:
+            pass
+        time.sleep(0.1)
+    raise RuntimeError(f"Timed out waiting for {url}")
+
+
+def _terminate_all(procs: list[subprocess.Popen]) -> None:
+    for p in procs:
+        if p.poll() is None:
+            p.terminate()
+    for p in procs:
+        if p.poll() is None:
+            try:
+                p.wait(timeout=5)
+            except subprocess.TimeoutExpired:
+                p.kill()
+
+
+def _parse_batch_stats(metrics_text: str) -> tuple[float, float]:
+    total = 0.0
+    count = 0.0
+    for line in metrics_text.splitlines():
+        if line.startswith("inferflow_worker_batch_size_sum "):
+            total = float(line.split()[-1])
+        elif line.startswith("inferflow_worker_batch_size_count "):
+            count = float(line.split()[-1])
+    return total, count
+
+
+async def _run_load(url: str, api_key: str, n_requests: int, concurrency: int) -> dict:
+    headers = {"X-API-Key": api_key}
+    latencies: list[float] = []
+    codes: collections.Counter = collections.Counter()
+    todo = iter(range(n_requests))
+
+    async def worker(client: httpx.AsyncClient) -> None:
+        for i in todo:
+            text = " ".join(random.choices(WORDS, k=24)) + f" #{i}"
+            t0 = time.perf_counter()
+            try:
+                r = await client.post(url, json={"input": text}, headers=headers)
+                codes[str(r.status_code)] += 1
+            except httpx.HTTPError as exc:
+                codes[type(exc).__name__] += 1
+                continue
+            if r.status_code == 200:
+                latencies.append(time.perf_counter() - t0)
+
+    limits = httpx.Limits(max_connections=concurrency, max_keepalive_connections=concurrency)
+    async with httpx.AsyncClient(limits=limits, timeout=30.0) as client:
+        t0 = time.perf_counter()
+        await asyncio.gather(*(worker(client) for _ in range(concurrency)))
+        wall = time.perf_counter() - t0
+
+    latencies.sort()
+
+    def pct(p: float) -> float:
+        if not latencies:
+            return float("nan")
+        idx = min(len(latencies) - 1, int(p / 100.0 * len(latencies)))
+        return latencies[idx] * 1000.0
+
+    ok_count = codes.get("200", 0)
+    return {
+        "wall_s": wall,
+        "ok_count": ok_count,
+        "status_codes": dict(codes),
+        "throughput_rps": ok_count / wall if wall > 0 else 0.0,
+        "p50_ms": pct(50),
+        "p95_ms": pct(95),
+        "p99_ms": pct(99),
+    }
+
+
+def _run_single(redis_url: str, max_batch_size: int, num_workers: int) -> dict:
+    r_client = sync_redis.from_url(redis_url)
+    r_client.flushdb()
+    r_client.close()
+
+    procs: list[subprocess.Popen] = []
+    worker_urls: list[str] = []
+    base_env = os.environ.copy()
+    base_env["REDIS_URL"] = redis_url
+
+    try:
+        for i in range(num_workers):
+            port = _free_port()
+            w_url = f"http://127.0.0.1:{port}"
+            worker_urls.append(w_url)
+            env = base_env.copy()
+            env.update(
+                {
+                    "WORKER_ID": f"bench-worker-{i}",
+                    "ADVERTISE_URL": w_url,
+                    "MODEL_BACKEND": "onnx-text",
+                    "MODEL_PATH": "models/minilm",
+                    "MAX_BATCH_SIZE": str(max_batch_size),
+                    "MAX_WAIT_MS": "10",
+                }
+            )
+            p = subprocess.Popen(
+                [
+                    sys.executable,
+                    "-m",
+                    "uvicorn",
+                    "--factory",
+                    "inferflow.worker.app:app_factory",
+                    "--host",
+                    "127.0.0.1",
+                    "--port",
+                    str(port),
+                    "--log-level",
+                    "warning",
+                ],
+                env=env,
+            )
+            procs.append(p)
+
+        for w_url in worker_urls:
+            _wait_http(f"{w_url}/healthz")
+
+        gw_port = _free_port()
+        gw_url = f"http://127.0.0.1:{gw_port}"
+        gw_env = base_env.copy()
+        gw_env.update(
+            {
+                "API_KEYS": "dev-key:dev",
+                "RATE_LIMIT": "1000000",
+                "RATE_WINDOW_S": "60",
+            }
+        )
+        gw_proc = subprocess.Popen(
+            [
+                sys.executable,
+                "-m",
+                "uvicorn",
+                "--factory",
+                "inferflow.gateway.app:app_factory",
+                "--host",
+                "127.0.0.1",
+                "--port",
+                str(gw_port),
+                "--log-level",
+                "warning",
+            ],
+            env=gw_env,
+        )
+        procs.append(gw_proc)
+
+        _wait_http(f"{gw_url}/readyz")
+        # Ensure all N workers are visible in Redis
+        deadline = time.monotonic() + 10.0
+        while time.monotonic() < deadline:
+            resp = httpx.get(f"{gw_url}/v1/workers", headers={"X-API-Key": "dev-key"}, timeout=2.0)
+            if resp.status_code == 200 and len(resp.json().get("workers", {})) == num_workers:
+                break
+            time.sleep(0.1)
+
+        # Warm-up
+        asyncio.run(_run_load(f"{gw_url}/v1/infer", "dev-key", WARMUP_REQUESTS, CONCURRENCY))
+
+        before = [_parse_batch_stats(httpx.get(f"{u}/metrics", timeout=2.0).text) for u in worker_urls]
+        stats = asyncio.run(_run_load(f"{gw_url}/v1/infer", "dev-key", MEASURE_REQUESTS, CONCURRENCY))
+        after = [_parse_batch_stats(httpx.get(f"{u}/metrics", timeout=2.0).text) for u in worker_urls]
+
+        total_items = sum(a[0] - b[0] for a, b in zip(after, before))
+        total_batches = sum(a[1] - b[1] for a, b in zip(after, before))
+        stats["mean_batch_size"] = total_items / total_batches if total_batches > 0 else 0.0
+        return stats
+    finally:
+        _terminate_all(procs)
+
+
+def _render_markdown(sys_info: dict, cells: list[dict]) -> str:
+    lines = [
+        "# InferFlow Benchmarks (`onnx-text` / `all-MiniLM-L6-v2`)",
+        "",
+        "## Environment",
+        "",
+        f"- **CPU:** {sys_info['cpu_model']} ({sys_info['cpu_cores']} cores)",
+        f"- **OS:** {sys_info['os']}",
+        f"- **Python:** {sys_info['python_version']}",
+        f"- **Model:** `{sys_info['model_backend']}` (`{sys_info['model_path']}`)",
+        f"- **Workload:** {sys_info['measure_requests']:,} requests @ concurrency {sys_info['concurrency']} "
+        f"(after {sys_info['warmup_requests']:,} warm-up requests), median of {sys_info['repetitions']} runs",
+        "",
+        "## Results (Median of 3 Runs)",
+        "",
+        "| `MAX_BATCH_SIZE` | Workers | Throughput (req/s) | p50 (ms) | p95 (ms) | p99 (ms) | Mean Batch Size |",
+        "|---:|---:|---:|---:|---:|---:|---:|",
+    ]
+    for c in cells:
+        m = c["median"]
+        lines.append(
+            f"| {c['max_batch_size']} | {c['workers']} | {m['throughput_rps']:.1f} | "
+            f"{m['p50_ms']:.1f} | {m['p95_ms']:.1f} | {m['p99_ms']:.1f} | {m['mean_batch_size']:.2f} |"
+        )
+    lines.append("")
+    return "\n".join(lines)
+
+
+def main() -> None:
+    random.seed(42)
+    sys_info = _system_info()
+    out_dir = Path("results")
+    out_dir.mkdir(parents=True, exist_ok=True)
+
+    cells: list[dict] = []
+    with managed_redis() as redis_url:
+        for max_batch_size in BATCH_SIZES:
+            for num_workers in WORKER_COUNTS:
+                runs = []
+                for rep in range(1, REPETITIONS + 1):
+                    print(
+                        f"Running MAX_BATCH_SIZE={max_batch_size}, workers={num_workers} "
+                        f"(rep {rep}/{REPETITIONS})...",
+                        flush=True,
+                    )
+                    res = _run_single(redis_url, max_batch_size, num_workers)
+                    print(
+                        f"  -> {res['throughput_rps']:.1f} req/s | "
+                        f"p50={res['p50_ms']:.1f}ms p95={res['p95_ms']:.1f}ms p99={res['p99_ms']:.1f}ms | "
+                        f"mean_batch={res['mean_batch_size']:.2f} | codes={res['status_codes']}",
+                        flush=True,
+                    )
+                    runs.append(res)
+
+                median = {
+                    "throughput_rps": statistics.median(r["throughput_rps"] for r in runs),
+                    "p50_ms": statistics.median(r["p50_ms"] for r in runs),
+                    "p95_ms": statistics.median(r["p95_ms"] for r in runs),
+                    "p99_ms": statistics.median(r["p99_ms"] for r in runs),
+                    "mean_batch_size": statistics.median(r["mean_batch_size"] for r in runs),
+                }
+                cells.append(
+                    {
+                        "max_batch_size": max_batch_size,
+                        "workers": num_workers,
+                        "median": median,
+                        "runs": runs,
+                    }
+                )
+
+    payload = {"system": sys_info, "cells": cells}
+    (out_dir / "benchmarks.json").write_text(json.dumps(payload, indent=2) + "\n")
+    md = _render_markdown(sys_info, cells)
+    (out_dir / "benchmarks.md").write_text(md)
+    print("\n" + md, flush=True)
+
+
+if __name__ == "__main__":
+    main()

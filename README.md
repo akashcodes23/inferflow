@@ -31,10 +31,14 @@ A small, production-shaped **ML/LLM inference serving platform**: an authenticat
 # 1. tests (spawns a local Redis if REDIS_URL is not set and redis is installed)
 pip install -r requirements-dev.txt && pytest -v
 
-# 2. full stack: redis + 2 workers + gateway + prometheus
+# 2. export the MiniLM ONNX model and start the stack (redis + 2 onnx-text workers + gateway + prometheus)
+python scripts/export_model.py
 docker compose up --build
 curl -s -X POST localhost:8000/v1/infer -H 'X-API-Key: dev-key' -H 'content-type: application/json' \
      -d '{"input": "hello world"}'
+
+# (optional: run without exporting a model by using the built-in hash-embed backend)
+MODEL_BACKEND=hash-embed docker compose up --build
 
 # 3. text model + reliability scoring
 MODEL_BACKEND=mock-llm HALLUCISENSE_URL=https://<your-hallucisense-host> docker compose up --build
@@ -62,7 +66,16 @@ Prometheus UI: http://localhost:9090 · Gateway metrics: `/metrics` · Health: `
 
 ## Plugging in a model
 
-Set `MODEL_BACKEND` to `hash-embed` (default), `mock-llm`, `onnx` (plus `MODEL_PATH`; input `float32 [batch, dim]`), or `package.module:ClassName` for any class with `name` and `predict(list[str]) -> list[dict]`. Models are batch-first, so a real model gets the batching gain for free.
+Set `MODEL_BACKEND` to `hash-embed` (default in `WorkerConfig`), `mock-llm`, `onnx` (plus `MODEL_PATH`; input `float32 [batch, dim]`), `onnx-text` (default in `docker-compose.yml`), or `package.module:ClassName` for any class with `name` and `predict(list[str]) -> list[dict]`. Models are batch-first, so a real model gets the batching gain for free.
+
+For `onnx-text`, `MODEL_PATH` points to a directory containing `model.onnx` and `tokenizer.json` (e.g. `models/minilm`):
+
+```bash
+python scripts/export_model.py   # exports sentence-transformers/all-MiniLM-L6-v2 to models/minilm/
+python scripts/parity_check.py   # verifies ONNX vs PyTorch cosine similarity (> 0.99)
+```
+
+Worker dependencies (`onnxruntime`, `tokenizers`, `numpy`) live in `requirements-worker.txt` and are installed in the worker image via `--build-arg INSTALL_WORKER_DEPS=true` so the gateway image stays minimal.
 
 ## Configuration
 
@@ -74,14 +87,41 @@ Worker: `REDIS_URL`, `WORKER_ID`, `ADVERTISE_URL`, `MODEL_BACKEND`, `MODEL_PATH`
 
 `inferflow/gateway/scorer.py` sends `{"prompt", "response"}` to `HALLUCISENSE_URL + HALLUCISENSE_PATH` and reads `h_score` from the reply. Adjust `_build_payload` and `_extract_score` to match your deployment's actual contract. `scripts/mock_hallucisense.py` is a fixed-score stand-in for local demos.
 
-## Benchmarking
+## Benchmarks
+
+Measured with `onnx-text` (`models/minilm`, `all-MiniLM-L6-v2`) on **Apple M4 (10 cores)**, `macOS-27.2.1-arm64-arm-64bit`, Python `3.10.12`. Each cell runs 5,000 requests at concurrency 64 after a 500-request warm-up (median of 3 repetitions; raw runs in [results/benchmarks.json](results/benchmarks.json) and [results/benchmarks.md](results/benchmarks.md)).
+
+| `MAX_BATCH_SIZE` | Workers | Throughput (req/s) | p50 (ms) | p95 (ms) | p99 (ms) | Mean Batch Size |
+|---:|---:|---:|---:|---:|---:|---:|
+| 1 | 1 | 178.1 | 276.7 | 931.9 | 1461.1 | 1.00 |
+| 1 | 2 | 175.2 | 275.4 | 943.2 | 1416.9 | 1.00 |
+| 1 | 4 | 181.4 | 330.6 | 783.5 | 1274.2 | 1.00 |
+| 16 | 1 | 174.1 | 332.7 | 985.9 | 1544.0 | 1.33 |
+| 16 | 2 | 174.4 | 272.1 | 983.8 | 1504.5 | 1.42 |
+| 16 | 4 | 175.0 | 275.1 | 947.0 | 1388.4 | 1.45 |
+
+**Single-machine caveat:** The load generator, gateway, Redis, and all worker processes share the same 10-core machine over loopback. Adding more workers does not improve throughput here (~174–181 req/s across 1, 2, and 4 workers) for two reasons: (1) ONNX Runtime's `CPUExecutionProvider` uses a multi-threaded thread pool by default, so one worker already saturates the CPU cores and extra workers on the same host only add thread contention; and (2) `benchmark.py` uses a single API key without varied `routing_key`s, so consistent hashing routes all traffic to one primary worker while ~5–6 ms inference times flush batches at ~1.3–1.5 items before `MAX_BATCH_SIZE=16` fills. Horizontal scaling requires separate hosts/CPU quotas per worker.
+
+### Chaos test (worker `SIGKILL` failover)
+
+Steady load at concurrency 16 with varied `routing_key`s (`user-0`..`user-63`) against 3 `onnx-text` workers; `chaos-worker-0` was killed with `SIGKILL` at `t = 10s` and load continued for 20s ([results/chaos.md](results/chaos.md)):
+
+| Metric | Value |
+|---|---:|
+| Total requests | 5,975 |
+| Successful (`200`) | 5,975 |
+| Failed requests | 0 |
+| Failed by status | none |
+| Time until error rate returned to zero | 0.00s |
+
+Reproduce both suites or run ad-hoc load tests:
 
 ```bash
+python scripts/benchmark.py
+python scripts/chaos_test.py
 python scripts/loadtest.py --url http://localhost:8000/v1/infer --key dev-key -c 64 -n 5000
 python scripts/loadtest.py --url http://localhost:8000/v1/infer --key dev-key -c 64 -n 5000 --reliability
 ```
-
-Record your own numbers here after running on your machine: throughput, p50/p95/p99, and the batch-size distribution from `/metrics`.
 
 ## Design notes and limits
 
