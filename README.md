@@ -19,7 +19,7 @@ A small, production-shaped **ML/LLM inference serving platform**: an authenticat
 |---|---|
 | **Dynamic batching** | Requests queue up and run as one batch when it is full (`MAX_BATCH_SIZE`) *or* the oldest request has waited `MAX_WAIT_MS`. Bounded queue gives HTTP 503 backpressure. |
 | **Rate limiting** | Per-client sliding window in Redis, executed as a single Lua script so it is atomic across gateway replicas. Returns `429` + `Retry-After`. |
-| **Routing** | Consistent-hash ring with virtual nodes; the same `routing_key` sticks to the same worker, and a node change remaps only ~1/N keys. One automatic failover to the next node. |
+| **Routing** | Power-of-two-choices (fewer in-flight requests) when `routing_key` is omitted; consistent-hash ring with virtual nodes when `routing_key` is supplied (sticky sessions). One automatic failover to the second candidate. |
 | **Service discovery** | Workers heartbeat a TTL key in Redis; dead workers expire on their own. The gateway caches membership (`REGISTRY_REFRESH_S`) instead of scanning Redis per request. |
 | **Reliability scoring** | `"reliability": true` scores a text response with HalluciSense. Hard timeout plus circuit breaker; if the scorer is down the inference result is still returned, marked `unavailable`. |
 | **Observability** | Prometheus metrics on both services: request counts and latency, batch-size histogram, queue depth and wait, scorer latency and H-Score distribution. |
@@ -81,7 +81,7 @@ Worker dependencies (`onnxruntime`, `tokenizers`, `numpy`) live in `requirements
 
 Gateway: `REDIS_URL`, `API_KEYS` (`key:name,...`), `RATE_LIMIT`, `RATE_WINDOW_S`, `UPSTREAM_TIMEOUT_S`, `VIRTUAL_NODES`, `REGISTRY_REFRESH_S`, `HALLUCISENSE_URL`, `HALLUCISENSE_PATH`, `HALLUCISENSE_API_KEY`, `SCORER_TIMEOUT_S`, `SCORER_BREAKER_THRESHOLD`, `SCORER_BREAKER_COOLDOWN_S`.
 
-Worker: `REDIS_URL`, `WORKER_ID`, `ADVERTISE_URL`, `MODEL_BACKEND`, `MODEL_PATH`, `MAX_BATCH_SIZE`, `MAX_WAIT_MS`, `MAX_QUEUE_SIZE`, `HEARTBEAT_INTERVAL_S`, `HEARTBEAT_TTL_S`.
+Worker: `REDIS_URL`, `WORKER_ID`, `ADVERTISE_URL`, `MODEL_BACKEND`, `MODEL_PATH`, `ORT_INTRA_OP_THREADS`, `MAX_BATCH_SIZE`, `MAX_WAIT_MS`, `MAX_QUEUE_SIZE`, `HEARTBEAT_INTERVAL_S`, `HEARTBEAT_TTL_S`.
 
 ## HalluciSense integration
 
@@ -89,30 +89,57 @@ Worker: `REDIS_URL`, `WORKER_ID`, `ADVERTISE_URL`, `MODEL_BACKEND`, `MODEL_PATH`
 
 ## Benchmarks
 
-Measured with `onnx-text` (`models/minilm`, `all-MiniLM-L6-v2`) on **Apple M4 (10 cores)**, `macOS-27.2.1-arm64-arm-64bit`, Python `3.10.12`. Each cell runs 5,000 requests at concurrency 64 after a 500-request warm-up (median of 3 repetitions; raw runs in [results/benchmarks.json](results/benchmarks.json) and [results/benchmarks.md](results/benchmarks.md)).
+Measured with `onnx-text` (`models/minilm`, `all-MiniLM-L6-v2`) on **Apple M4 (10 cores)**, `macOS-27.2.1-arm64-arm-64bit`, Python `3.10.12`, with 2 gateway uvicorn workers. Each cell runs 5,000 requests at concurrency 64 after a 500-request warm-up (median of 3 repetitions; raw runs in [results/benchmarks.json](results/benchmarks.json) and [results/benchmarks.md](results/benchmarks.md)).
+
+### Keyless Routing (Power-of-Two-Choices, Median of 3 Runs)
 
 | `MAX_BATCH_SIZE` | Workers | Throughput (req/s) | p50 (ms) | p95 (ms) | p99 (ms) | Mean Batch Size |
 |---:|---:|---:|---:|---:|---:|---:|
-| 1 | 1 | 178.1 | 276.7 | 931.9 | 1461.1 | 1.00 |
-| 1 | 2 | 175.2 | 275.4 | 943.2 | 1416.9 | 1.00 |
-| 1 | 4 | 181.4 | 330.6 | 783.5 | 1274.2 | 1.00 |
-| 16 | 1 | 174.1 | 332.7 | 985.9 | 1544.0 | 1.33 |
-| 16 | 2 | 174.4 | 272.1 | 983.8 | 1504.5 | 1.42 |
-| 16 | 4 | 175.0 | 275.1 | 947.0 | 1388.4 | 1.45 |
+| 1 | 1 | 193.0 | 330.8 | 344.5 | 350.6 | 1.00 |
+| 1 | 2 | 107.8 | 407.4 | 1707.0 | 2699.3 | 1.00 |
+| 1 | 4 | 98.5 | 451.2 | 1856.8 | 3021.3 | 1.00 |
+| 16 | 1 | 113.6 | 328.4 | 1747.8 | 2742.7 | 3.06 |
+| 16 | 2 | 126.5 | 342.8 | 1504.8 | 2379.7 | 1.70 |
+| 16 | 4 | 107.2 | 412.3 | 1769.6 | 2774.3 | 1.25 |
 
-**Single-machine caveat:** The load generator, gateway, Redis, and all worker processes share the same 10-core machine over loopback. Adding more workers does not improve throughput here (~174–181 req/s across 1, 2, and 4 workers) for two reasons: (1) ONNX Runtime's `CPUExecutionProvider` uses a multi-threaded thread pool by default, so one worker already saturates the CPU cores and extra workers on the same host only add thread contention; and (2) `benchmark.py` uses a single API key without varied `routing_key`s, so consistent hashing routes all traffic to one primary worker while ~5–6 ms inference times flush batches at ~1.3–1.5 items before `MAX_BATCH_SIZE=16` fills. Horizontal scaling requires separate hosts/CPU quotas per worker.
+### 64 Distinct `routing_key`s (Consistent Hashing, Unpinned Threads, Median of 3 Runs)
 
-### Chaos test (worker `SIGKILL` failover)
+| `MAX_BATCH_SIZE` | Workers | Throughput (req/s) | p50 (ms) | p95 (ms) | p99 (ms) | Mean Batch Size |
+|---:|---:|---:|---:|---:|---:|---:|
+| 1 | 1 | 165.8 | 384.6 | 397.3 | 402.6 | 1.00 |
+| 1 | 2 | 121.6 | 369.1 | 1508.9 | 2430.5 | 1.00 |
+| 1 | 4 | 106.7 | 413.6 | 1713.0 | 2770.0 | 1.00 |
+| 16 | 1 | 122.0 | 320.0 | 1620.1 | 2604.8 | 3.15 |
+| 16 | 2 | 112.4 | 382.8 | 1690.6 | 2791.8 | 1.71 |
+| 16 | 4 | 105.7 | 420.0 | 1761.2 | 2788.0 | 1.38 |
 
-Steady load at concurrency 16 with varied `routing_key`s (`user-0`..`user-63`) against 3 `onnx-text` workers; `chaos-worker-0` was killed with `SIGKILL` at `t = 10s` and load continued for 20s ([results/chaos.md](results/chaos.md)):
+### 64 Distinct `routing_key`s (Thread-Pinned: `ORT_INTRA_OP_THREADS = floor(6 / W)`, Median of 3 Runs)
+
+| `MAX_BATCH_SIZE` | Workers | `ORT_INTRA_OP_THREADS` | Throughput (req/s) | p50 (ms) | p95 (ms) | p99 (ms) | Mean Batch Size |
+|---:|---:|---:|---:|---:|---:|---:|---:|
+| 1 | 1 | 6 | 205.7 | 309.3 | 319.3 | 406.0 | 1.00 |
+| 1 | 2 | 3 | 202.0 | 496.2 | 591.9 | 606.4 | 1.00 |
+| 1 | 4 | 1 | 121.8 | 349.7 | 1545.4 | 2342.6 | 1.00 |
+| 16 | 1 | 6 | 111.9 | 371.8 | 1733.8 | 2825.6 | 2.32 |
+| 16 | 2 | 3 | 111.5 | 377.1 | 1746.7 | 2616.0 | 1.64 |
+| 16 | 4 | 1 | 102.2 | 410.1 | 1916.7 | 3054.3 | 1.39 |
+
+**What these runs show:**
+- **Thread pinning fixes the 2-worker oversubscription collapse:** Without pinning, `W=2` drops from `165.8` to `121.6 req/s` (`p95=1508.9 ms`, `p99=2430.5 ms`). Pinning `ORT_INTRA_OP_THREADS = floor(6 / W)` keeps `W=2` (`3` threads/worker) at `202.0 req/s` (vs `205.7 req/s` at `W=1`, `6` threads) and cuts tail latency from `1508.9 / 2430.5 ms` down to `591.9 / 606.4 ms`. At `W=4` (`1` thread/worker), the 4 workers receive 4 total threads instead of 6 and share the 10-core host with 2 gateway workers, Redis, and the load generator, so throughput drops to `121.8 req/s`.
+- **Batching does not help on CPU here:** Enabling `MAX_BATCH_SIZE=16` drops throughput (`205.7` -> `111.9 req/s` at `W=1, threads=6`) and increases `p99` (`406.0` -> `2825.6 ms`). Direct `OnnxTextModel` measurements on the 24-word inputs show padding waste is modest (`0.0%` at `bs=1` to `8.7%` at `bs=16`: `31.50` real vs `34.52` padded tokens/item), while per-item CPU inference time stays nearly flat (`3.73 ms/item` at `bs=1`, `3.67 ms/item` at `bs=4`, `3.81 ms/item` at `bs=16`; `262–295 items/s`). Batching adds queue wait and larger execution bursts (`60.91 ms/batch` at `bs=16`) without reducing compute per item.
+
+### Chaos test (keyless `SIGKILL` failover)
+
+Steady keyless load at concurrency 16 (power-of-two-choices routing) against 3 `onnx-text` workers; `chaos-worker-0` was killed with `SIGKILL` at `t = 10s` and load continued for 20s ([results/chaos.md](results/chaos.md)):
 
 | Metric | Value |
 |---|---:|
-| Total requests | 5,975 |
-| Successful (`200`) | 5,975 |
+| Total requests | 6,814 |
+| Successful (`200`) | 6,814 |
 | Failed requests | 0 |
 | Failed by status | none |
 | Time until error rate returned to zero | 0.00s |
+| p99 latency in 5s after kill | 150.4 ms |
 
 Reproduce both suites or run ad-hoc load tests:
 

@@ -34,7 +34,7 @@ async def _steady_load(
     kill_cb,
 ) -> dict:
     headers = {"X-API-Key": "dev-key"}
-    events: list[tuple[float, str]] = []  # (timestamp, status_str)
+    events: list[tuple[float, str, float]] = []  # (timestamp, status_str, latency_s)
     stop_event = asyncio.Event()
     counter = 0
 
@@ -44,17 +44,17 @@ async def _steady_load(
             idx = counter
             counter += 1
             text = " ".join(random.choices(WORDS, k=16)) + f" #{idx}"
-            routing_key = f"user-{idx % 64}"
+            t0 = time.perf_counter()
             try:
                 r = await client.post(
                     f"{gw_url}/v1/infer",
-                    json={"input": text, "routing_key": routing_key},
+                    json={"input": text},
                     headers=headers,
                 )
                 status_str = str(r.status_code)
             except httpx.HTTPError as exc:
                 status_str = type(exc).__name__
-            events.append((time.monotonic(), status_str))
+            events.append((time.monotonic(), status_str, time.perf_counter() - t0))
 
     limits = httpx.Limits(max_connections=CONCURRENCY, max_keepalive_connections=CONCURRENCY)
     async with httpx.AsyncClient(limits=limits, timeout=15.0) as client:
@@ -184,17 +184,20 @@ def main() -> None:
     events = result["events"]
     kill_t = result["kill_t"]
     total = len(events)
-    counts = collections.Counter(s for _, s in events)
+    counts = collections.Counter(s for _, s, _ in events)
     ok = counts.get("200", 0)
     failed = total - ok
     failed_by_status = {k: v for k, v in sorted(counts.items()) if k != "200"}
 
-    post_kill_errors = [t - kill_t for t, s in events if s != "200" and t >= kill_t]
+    post_kill_errors = [t - kill_t for t, s, _ in events if s != "200" and t >= kill_t]
     recovery_s = max(post_kill_errors) if post_kill_errors else 0.0
+
+    post_5s_lats = sorted(lat * 1000.0 for t, s, lat in events if s == "200" and 0.0 <= (t - kill_t) <= 5.0)
+    post_5s_p99 = post_5s_lats[min(len(post_5s_lats) - 1, int(0.99 * len(post_5s_lats)))] if post_5s_lats else float("nan")
 
     # Per-second buckets relative to kill_t
     buckets: dict[int, collections.Counter] = collections.defaultdict(collections.Counter)
-    for t, s in events:
+    for t, s, _ in events:
         sec = int(t - kill_t) if t >= kill_t else int(t - kill_t) - 1
         buckets[sec]["total"] += 1
         if s != "200":
@@ -206,7 +209,7 @@ def main() -> None:
         "## Scenario",
         "",
         f"- **Setup:** 3 workers (`onnx-text`, `models/minilm`, `MAX_BATCH_SIZE=16`), 1 gateway, Redis",
-        f"- **Load:** steady load at concurrency {CONCURRENCY} with varied `routing_key` (`user-0`..`user-63`)",
+        f"- **Load:** steady keyless load at concurrency {CONCURRENCY} (power-of-two-choices routing)",
         f"- **Fault:** `SIGKILL` sent to `chaos-worker-0` at `t = {PRE_KILL_S:.0f}s`; load continued for `{POST_KILL_S:.0f}s`",
         "",
         "## Summary",
@@ -218,6 +221,7 @@ def main() -> None:
         f"| Failed requests | {failed:,} |",
         f"| Failed by status | {failed_by_status if failed_by_status else 'none'} |",
         f"| Time until error rate returned to zero | {recovery_s:.2f}s |",
+        f"| p99 latency in 5s after kill | {post_5s_p99:.1f} ms |",
         "",
         "## Per-Second Timeline (Relative to `SIGKILL` at `t = 0s`)",
         "",

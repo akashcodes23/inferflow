@@ -1,6 +1,7 @@
 """Benchmark InferFlow (onnx-text) across MAX_BATCH_SIZE x worker count matrix."""
 from __future__ import annotations
 
+import argparse
 import asyncio
 import collections
 import contextlib
@@ -133,7 +134,13 @@ def _parse_batch_stats(metrics_text: str) -> tuple[float, float]:
     return total, count
 
 
-async def _run_load(url: str, api_key: str, n_requests: int, concurrency: int) -> dict:
+async def _run_load(
+    url: str,
+    api_key: str,
+    n_requests: int,
+    concurrency: int,
+    routing_keys: int = 0,
+) -> dict:
     headers = {"X-API-Key": api_key}
     latencies: list[float] = []
     codes: collections.Counter = collections.Counter()
@@ -142,9 +149,12 @@ async def _run_load(url: str, api_key: str, n_requests: int, concurrency: int) -
     async def worker(client: httpx.AsyncClient) -> None:
         for i in todo:
             text = " ".join(random.choices(WORDS, k=24)) + f" #{i}"
+            body: dict = {"input": text}
+            if routing_keys > 0:
+                body["routing_key"] = f"key-{i % routing_keys}"
             t0 = time.perf_counter()
             try:
-                r = await client.post(url, json={"input": text}, headers=headers)
+                r = await client.post(url, json=body, headers=headers)
                 codes[str(r.status_code)] += 1
             except httpx.HTTPError as exc:
                 codes[type(exc).__name__] += 1
@@ -178,7 +188,13 @@ async def _run_load(url: str, api_key: str, n_requests: int, concurrency: int) -
     }
 
 
-def _run_single(redis_url: str, max_batch_size: int, num_workers: int) -> dict:
+def _run_single(
+    redis_url: str,
+    max_batch_size: int,
+    num_workers: int,
+    routing_keys: int = 0,
+    ort_threads: int | None = None,
+) -> dict:
     r_client = sync_redis.from_url(redis_url)
     r_client.flushdb()
     r_client.close()
@@ -204,6 +220,8 @@ def _run_single(redis_url: str, max_batch_size: int, num_workers: int) -> dict:
                     "MAX_WAIT_MS": "10",
                 }
             )
+            if ort_threads is not None:
+                env["ORT_INTRA_OP_THREADS"] = str(ort_threads)
             p = subprocess.Popen(
                 [
                     sys.executable,
@@ -246,6 +264,8 @@ def _run_single(redis_url: str, max_batch_size: int, num_workers: int) -> dict:
                 "127.0.0.1",
                 "--port",
                 str(gw_port),
+                "--workers",
+                "2",
                 "--log-level",
                 "warning",
             ],
@@ -263,10 +283,10 @@ def _run_single(redis_url: str, max_batch_size: int, num_workers: int) -> dict:
             time.sleep(0.1)
 
         # Warm-up
-        asyncio.run(_run_load(f"{gw_url}/v1/infer", "dev-key", WARMUP_REQUESTS, CONCURRENCY))
+        asyncio.run(_run_load(f"{gw_url}/v1/infer", "dev-key", WARMUP_REQUESTS, CONCURRENCY, routing_keys))
 
         before = [_parse_batch_stats(httpx.get(f"{u}/metrics", timeout=2.0).text) for u in worker_urls]
-        stats = asyncio.run(_run_load(f"{gw_url}/v1/infer", "dev-key", MEASURE_REQUESTS, CONCURRENCY))
+        stats = asyncio.run(_run_load(f"{gw_url}/v1/infer", "dev-key", MEASURE_REQUESTS, CONCURRENCY, routing_keys))
         after = [_parse_batch_stats(httpx.get(f"{u}/metrics", timeout=2.0).text) for u in worker_urls]
 
         total_items = sum(a[0] - b[0] for a, b in zip(after, before))
@@ -277,7 +297,34 @@ def _run_single(redis_url: str, max_batch_size: int, num_workers: int) -> dict:
         _terminate_all(procs)
 
 
-def _render_markdown(sys_info: dict, cells: list[dict]) -> str:
+def _render_table(cells: list[dict], show_threads: bool = False) -> list[str]:
+    if show_threads:
+        lines = [
+            "| `MAX_BATCH_SIZE` | Workers | `ORT_INTRA_OP_THREADS` | Throughput (req/s) | p50 (ms) | p95 (ms) | p99 (ms) | Mean Batch Size |",
+            "|---:|---:|---:|---:|---:|---:|---:|---:|",
+        ]
+    else:
+        lines = [
+            "| `MAX_BATCH_SIZE` | Workers | Throughput (req/s) | p50 (ms) | p95 (ms) | p99 (ms) | Mean Batch Size |",
+            "|---:|---:|---:|---:|---:|---:|---:|",
+        ]
+    for c in cells:
+        m = c["median"]
+        if show_threads:
+            lines.append(
+                f"| {c['max_batch_size']} | {c['workers']} | {c.get('ort_intra_op_threads', '-')} | "
+                f"{m['throughput_rps']:.1f} | {m['p50_ms']:.1f} | {m['p95_ms']:.1f} | "
+                f"{m['p99_ms']:.1f} | {m['mean_batch_size']:.2f} |"
+            )
+        else:
+            lines.append(
+                f"| {c['max_batch_size']} | {c['workers']} | {m['throughput_rps']:.1f} | "
+                f"{m['p50_ms']:.1f} | {m['p95_ms']:.1f} | {m['p99_ms']:.1f} | {m['mean_batch_size']:.2f} |"
+            )
+    return lines
+
+
+def _render_markdown(sys_info: dict, variants: dict[str, list[dict]]) -> str:
     lines = [
         "# InferFlow Benchmarks (`onnx-text` / `all-MiniLM-L6-v2`)",
         "",
@@ -287,69 +334,112 @@ def _render_markdown(sys_info: dict, cells: list[dict]) -> str:
         f"- **OS:** {sys_info['os']}",
         f"- **Python:** {sys_info['python_version']}",
         f"- **Model:** `{sys_info['model_backend']}` (`{sys_info['model_path']}`)",
+        "- **Gateway:** 2 uvicorn workers",
         f"- **Workload:** {sys_info['measure_requests']:,} requests @ concurrency {sys_info['concurrency']} "
         f"(after {sys_info['warmup_requests']:,} warm-up requests), median of {sys_info['repetitions']} runs",
         "",
-        "## Results (Median of 3 Runs)",
-        "",
-        "| `MAX_BATCH_SIZE` | Workers | Throughput (req/s) | p50 (ms) | p95 (ms) | p99 (ms) | Mean Batch Size |",
-        "|---:|---:|---:|---:|---:|---:|---:|",
     ]
-    for c in cells:
-        m = c["median"]
-        lines.append(
-            f"| {c['max_batch_size']} | {c['workers']} | {m['throughput_rps']:.1f} | "
-            f"{m['p50_ms']:.1f} | {m['p95_ms']:.1f} | {m['p99_ms']:.1f} | {m['mean_batch_size']:.2f} |"
-        )
-    lines.append("")
+    if "keyless" in variants:
+        lines += [
+            "## Keyless Routing (Power-of-Two-Choices, Median of 3 Runs)",
+            "",
+            *_render_table(variants["keyless"]),
+            "",
+        ]
+    if "64_keys" in variants:
+        lines += [
+            "## 64 Distinct `routing_key`s (Consistent Hashing, Unpinned Threads, Median of 3 Runs)",
+            "",
+            *_render_table(variants["64_keys"]),
+            "",
+        ]
+    if "pinned_64_keys" in variants:
+        lines += [
+            "## 64 Distinct `routing_key`s (Thread-Pinned: `ORT_INTRA_OP_THREADS = floor(6 / W)`, Median of 3 Runs)",
+            "",
+            *_render_table(variants["pinned_64_keys"], show_threads=True),
+            "",
+        ]
     return "\n".join(lines)
 
 
+def _run_matrix(
+    redis_url: str,
+    variant_name: str,
+    routing_keys: int,
+    cores_for_workers: int | None = None,
+) -> list[dict]:
+    cells: list[dict] = []
+    for max_batch_size in BATCH_SIZES:
+        for num_workers in WORKER_COUNTS:
+            ort_threads = max(1, cores_for_workers // num_workers) if cores_for_workers else None
+            runs = []
+            for rep in range(1, REPETITIONS + 1):
+                t_label = f", threads={ort_threads}" if ort_threads is not None else ""
+                print(
+                    f"[{variant_name}] Running MAX_BATCH_SIZE={max_batch_size}, workers={num_workers}"
+                    f"{t_label} (rep {rep}/{REPETITIONS})...",
+                    flush=True,
+                )
+                res = _run_single(redis_url, max_batch_size, num_workers, routing_keys, ort_threads)
+                print(
+                    f"  -> {res['throughput_rps']:.1f} req/s | "
+                    f"p50={res['p50_ms']:.1f}ms p95={res['p95_ms']:.1f}ms p99={res['p99_ms']:.1f}ms | "
+                    f"mean_batch={res['mean_batch_size']:.2f} | codes={res['status_codes']}",
+                    flush=True,
+                )
+                runs.append(res)
+
+            median = {
+                "throughput_rps": statistics.median(r["throughput_rps"] for r in runs),
+                "p50_ms": statistics.median(r["p50_ms"] for r in runs),
+                "p95_ms": statistics.median(r["p95_ms"] for r in runs),
+                "p99_ms": statistics.median(r["p99_ms"] for r in runs),
+                "mean_batch_size": statistics.median(r["mean_batch_size"] for r in runs),
+            }
+            cell: dict = {
+                "max_batch_size": max_batch_size,
+                "workers": num_workers,
+                "median": median,
+                "runs": runs,
+            }
+            if ort_threads is not None:
+                cell["ort_intra_op_threads"] = ort_threads
+            cells.append(cell)
+    return cells
+
+
 def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--pinned-only", action="store_true", help="Only run thread-pinned 64-key matrix and merge into results")
+    parser.add_argument("--cores-for-workers", type=int, default=6)
+    args = parser.parse_args()
+
     random.seed(42)
     sys_info = _system_info()
     out_dir = Path("results")
     out_dir.mkdir(parents=True, exist_ok=True)
+    json_path = out_dir / "benchmarks.json"
 
-    cells: list[dict] = []
+    variants: dict[str, list[dict]] = {}
+    if args.pinned_only and json_path.is_file():
+        existing = json.loads(json_path.read_text())
+        variants = existing.get("variants", {})
+
     with managed_redis() as redis_url:
-        for max_batch_size in BATCH_SIZES:
-            for num_workers in WORKER_COUNTS:
-                runs = []
-                for rep in range(1, REPETITIONS + 1):
-                    print(
-                        f"Running MAX_BATCH_SIZE={max_batch_size}, workers={num_workers} "
-                        f"(rep {rep}/{REPETITIONS})...",
-                        flush=True,
-                    )
-                    res = _run_single(redis_url, max_batch_size, num_workers)
-                    print(
-                        f"  -> {res['throughput_rps']:.1f} req/s | "
-                        f"p50={res['p50_ms']:.1f}ms p95={res['p95_ms']:.1f}ms p99={res['p99_ms']:.1f}ms | "
-                        f"mean_batch={res['mean_batch_size']:.2f} | codes={res['status_codes']}",
-                        flush=True,
-                    )
-                    runs.append(res)
+        if not args.pinned_only:
+            variants["keyless"] = _run_matrix(redis_url, "keyless", 0)
+            variants["64_keys"] = _run_matrix(redis_url, "64_keys", 64)
+        variants["pinned_64_keys"] = _run_matrix(
+            redis_url,
+            "pinned_64_keys",
+            64,
+            cores_for_workers=args.cores_for_workers,
+        )
 
-                median = {
-                    "throughput_rps": statistics.median(r["throughput_rps"] for r in runs),
-                    "p50_ms": statistics.median(r["p50_ms"] for r in runs),
-                    "p95_ms": statistics.median(r["p95_ms"] for r in runs),
-                    "p99_ms": statistics.median(r["p99_ms"] for r in runs),
-                    "mean_batch_size": statistics.median(r["mean_batch_size"] for r in runs),
-                }
-                cells.append(
-                    {
-                        "max_batch_size": max_batch_size,
-                        "workers": num_workers,
-                        "median": median,
-                        "runs": runs,
-                    }
-                )
-
-    payload = {"system": sys_info, "cells": cells}
-    (out_dir / "benchmarks.json").write_text(json.dumps(payload, indent=2) + "\n")
-    md = _render_markdown(sys_info, cells)
+    payload = {"system": sys_info, "variants": variants}
+    json_path.write_text(json.dumps(payload, indent=2) + "\n")
+    md = _render_markdown(sys_info, variants)
     (out_dir / "benchmarks.md").write_text(md)
     print("\n" + md, flush=True)
 
