@@ -11,6 +11,7 @@ import redis.asyncio as aioredis
 from fastapi import Depends, FastAPI, Header, HTTPException, Request, Response
 from prometheus_client import CONTENT_TYPE_LATEST, generate_latest
 from pydantic import BaseModel, Field
+from redis.exceptions import RedisError
 
 from .. import metrics
 from ..config import GatewayConfig
@@ -32,7 +33,12 @@ def create_app(config: GatewayConfig | None = None, redis_client: aioredis.Redis
 
     @contextlib.asynccontextmanager
     async def lifespan(app: FastAPI):
-        redis = redis_client or aioredis.from_url(cfg.redis_url, decode_responses=True)
+        redis = redis_client or aioredis.from_url(
+            cfg.redis_url,
+            decode_responses=True,
+            socket_connect_timeout=5.0,
+            socket_timeout=5.0,
+        )
         app.state.redis = redis
         app.state.registry = WorkerRegistry(redis)
         app.state.limiter = RateLimiter(redis, cfg.rate_limit, cfg.rate_window_s)
@@ -81,7 +87,11 @@ def create_app(config: GatewayConfig | None = None, redis_client: aioredis.Redis
         started = time.perf_counter()
         status = 200
         try:
-            limit = await request.app.state.limiter.check(client)
+            try:
+                limit = await request.app.state.limiter.check(client)
+            except RedisError:
+                status = 503
+                raise HTTPException(status_code=503, detail="redis unavailable")
             response.headers["X-RateLimit-Limit"] = str(cfg.rate_limit)
             response.headers["X-RateLimit-Remaining"] = str(limit.remaining)
             if not limit.allowed:
@@ -89,20 +99,24 @@ def create_app(config: GatewayConfig | None = None, redis_client: aioredis.Redis
                 status = 429
                 raise HTTPException(status_code=429, detail="rate limit exceeded", headers={"Retry-After": str(limit.retry_after_s)})
 
-            ring = await refresh_ring(request)
-            in_flight: dict[str, int] = request.app.state.in_flight
-            candidates = (
-                ring.candidates(req.routing_key, count=2)
-                if req.routing_key
-                else ring.p2c_candidates(in_flight)
-            )
-            if not candidates:  # cache may be stale-empty: look once more before giving up
-                ring = await refresh_ring(request, force=True)
+            try:
+                ring = await refresh_ring(request)
+                in_flight: dict[str, int] = request.app.state.in_flight
                 candidates = (
                     ring.candidates(req.routing_key, count=2)
                     if req.routing_key
                     else ring.p2c_candidates(in_flight)
                 )
+                if not candidates:  # cache may be stale-empty: look once more before giving up
+                    ring = await refresh_ring(request, force=True)
+                    candidates = (
+                        ring.candidates(req.routing_key, count=2)
+                        if req.routing_key
+                        else ring.p2c_candidates(in_flight)
+                    )
+            except RedisError:
+                status = 503
+                raise HTTPException(status_code=503, detail="redis unavailable")
             if not candidates:
                 status = 503
                 raise HTTPException(status_code=503, detail="no live workers")
@@ -150,7 +164,10 @@ def create_app(config: GatewayConfig | None = None, redis_client: aioredis.Redis
 
     @app.get("/v1/workers")
     async def workers(request: Request, _: str = Depends(authenticate)) -> dict:
-        return {"workers": await request.app.state.registry.live_workers()}
+        try:
+            return {"workers": await request.app.state.registry.live_workers()}
+        except RedisError:
+            raise HTTPException(status_code=503, detail="redis unavailable")
 
     @app.get("/")
     async def root() -> dict:
