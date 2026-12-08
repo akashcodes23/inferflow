@@ -89,15 +89,16 @@ Worker: `REDIS_URL`, `WORKER_ID`, `ADVERTISE_URL`, `MODEL_BACKEND`, `MODEL_PATH`
 
 ## Findings
 
-Measured with `onnx-text` (`models/minilm`, `all-MiniLM-L6-v2`) on **Apple M4 (10 cores)**, `macOS-27.2.1-arm64-arm-64bit`, Python `3.10.12`, with 2 gateway uvicorn workers (`5,000` requests @ concurrency `64` after `500` warm-up requests; raw runs in [results/benchmarks.json](results/benchmarks.json) and [results/benchmarks.md](results/benchmarks.md)). **Note:** the load generator, gateway, Redis, and all workers share the same 10-core machine.
+Measured with `onnx-text` (`models/minilm`, `sentence-transformers/all-MiniLM-L6-v2`) on **Apple M4 (10 cores)**, `macOS-27.2.1-arm64-arm-64bit`, Python `3.10.12`, with 2 gateway uvicorn workers (`5,000` requests after `500` warm-up requests).
 
-- **Per-item CPU time is flat across batch sizes (~3.7 ms), so batching gives no throughput gain for this model on CPU; the system at batch size 1 runs near the model's ceiling.** Direct `OnnxTextModel` measurements (`ORT_INTRA_OP_THREADS=6`) on the 24-word inputs measured `3.73 ms/item` at `bs=1` (`268.1 items/s`), `3.67 ms/item` at `bs=4` (`272.7 items/s`), and `3.81 ms/item` at `bs=16` (`262.7 items/s`), with `0.0%` to `8.7%` padding waste. End-to-end at `MAX_BATCH_SIZE=1` (`W=3, threads=2`) reaches `221.5 req/s` median (`289.7 req/s` max), near the direct model ceiling.
-- **Gaps under ~30% are within run-to-run noise** on this shared host, since identical configs varied `112–154 req/s` across runs (e.g. `W=1, threads=6, MAX_BATCH_SIZE=16` varied `111.9–153.8 req/s`, and `W=2, threads=3, MAX_BATCH_SIZE=1` varied `150.0–212.7 req/s`).
-- **Thread pinning (`ORT_INTRA_OP_THREADS = floor(6 / W)`) prevents multi-worker oversubscription:** Without pinning, `W=2` and `W=4` dropped from `165.8` to `121.6` and `106.7 req/s` (`p99` `2.4–2.8s`). With `W * threads = 6`, `MAX_BATCH_SIZE=1` holds `185.9` (`W=1`), `197.8` (`W=2`), and `221.5 req/s` (`W=3`).
-- **ORT memory-pattern / shape-bucketing variants did not change throughput:** Under `W=1, threads=6, MAX_BATCH_SIZE=16`, `baseline` (`145.1 req/s`), `enable_mem_pattern=False` (`153.8 req/s`), `enable_mem_pattern=False` + `enable_cpu_mem_arena=False` (`144.5 req/s`), and power-of-2 batch × multiple-of-16 seq bucketing (`147.7 req/s`, `mean_batch=6.14`) all stayed within the same noise band.
-- **ONNX parity (`scripts/parity_check.py`):** `Min cosine similarity: 1.000000`, `Mean cosine similarity: 1.000000` across 50 varied sentences vs. `SentenceTransformer("sentence-transformers/all-MiniLM-L6-v2")`.
+- **Per-item CPU time is flat across batch sizes, so batching gives no throughput gain at high concurrency on CPU; the system at batch size 1 runs near the model's ceiling.** At concurrency 64 (`W=1, ORT_INTRA_OP_THREADS=6`), `MAX_BATCH_SIZE=1` reaches `194.0 [191.6–210.3] req/s` (`idle=0.006`), whereas `MAX_BATCH_SIZE=16` is slower at equal worker count across all `W` in `{1, 2, 3}` with non-overlapping throughput ranges (`173.1–205.4` vs `115.7–137.1 req/s` at `W=1`, `150.0–212.7` vs `120.6–170.3 req/s` at `W=2` — wait: `189.5–289.7` vs `117.7–173.5 req/s` at `W=3`, and `191.6–210.3` vs `111.6–153.2 req/s` in the wait sweep). At concurrency 16 (lower HTTP/gateway contention), `MAX_BATCH_SIZE=16` reaches `229.1–229.8 req/s` (`mean_batch=7.85–7.97`, `idle=0.002–0.003`) vs `191.7 req/s` at `MAX_BATCH_SIZE=1`.
+- **Reducing `MAX_WAIT_MS` does not close the `c=64` gap:** In the `MAX_WAIT_MS` sweep (`0, 1, 2, 5, 10`), `MAX_BATCH_SIZE=16` at `c=64` stays at `116.8–128.3 req/s` (`idle=0.458–0.521`) even at `MAX_WAIT_MS=0` (`128.3 req/s`), so the default `MAX_WAIT_MS=10` is kept unchanged.
+- **Worker scaling is not demonstrated on a single shared machine:** Throughput ranges for `W=1` (`173.1–205.4 req/s`), `W=2` (`150.0–212.7 req/s`), and `W=3` (`189.5–289.7 req/s`) overlap; gaps under ~30% are within run-to-run noise on this shared host.
+- **Batcher queue-drain fix:** Fixing `DynamicBatcher._collect()` to drain already-queued items (`get_nowait()`) before checking `max_wait_ms` raised `mean_batch_size` through the gateway from `1.16` to `3.53` in diagnostic runs.
+- **ONNX parity:** Across 50 varied sentences (short, >128 tokens, punctuation, numbers, non-English, empty/whitespace), `OnnxTextModel` matches `SentenceTransformer("sentence-transformers/all-MiniLM-L6-v2")` with `1.000000` min/mean cosine similarity at matched `max_seq_length=128`, and `0.960052` min (`0.998712` mean) against default `max_seq_length=256`.
+- **Chaos failover:** Killing 1 of 3 `onnx-text` workers with `SIGKILL` during steady keyless load at concurrency 16 resulted in `0` failed requests out of `6,814` (`0.00s` recovery, `p99=150.4 ms` in the 5s after kill).
 
-### 64 Distinct `routing_key`s (Thread-Pinned, Interleaved 5-Repetition Matrix: Median `[min–max]`)
+### Thread-Pinned Matrix (`64` `routing_key`s, Interleaved 5-Repetition Runs)
 
 | `MAX_BATCH_SIZE` | Workers | `ORT_INTRA_OP_THREADS` | Throughput (req/s) `[min–max]` | p50 (ms) | p95 (ms) | p99 (ms) | Mean Batch Size |
 |---:|---:|---:|---:|---:|---:|---:|---:|
@@ -108,31 +109,39 @@ Measured with `onnx-text` (`models/minilm`, `all-MiniLM-L6-v2`) on **Apple M4 (1
 | 16 | 2 | 3 | 137.9 [120.6–170.3] | 298.7 | 1456.9 | 2266.2 | 1.76 |
 | 16 | 3 | 2 | 132.3 [117.7–173.5] | 313.3 | 1498.4 | 2328.1 | 1.51 |
 
-### Keyless Routing (Power-of-Two-Choices, Unpinned, Median of 3 Runs)
+Source: [results/benchmarks.md](results/benchmarks.md) ([results/benchmarks.json](results/benchmarks.json)).
 
-| `MAX_BATCH_SIZE` | Workers | Throughput (req/s) | p50 (ms) | p95 (ms) | p99 (ms) | Mean Batch Size |
-|---:|---:|---:|---:|---:|---:|---:|
-| 1 | 1 | 193.0 | 330.8 | 344.5 | 350.6 | 1.00 |
-| 1 | 2 | 107.8 | 407.4 | 1707.0 | 2699.3 | 1.00 |
-| 1 | 4 | 98.5 | 451.2 | 1856.8 | 3021.3 | 1.00 |
-| 16 | 1 | 113.6 | 328.4 | 1747.8 | 2742.7 | 3.06 |
-| 16 | 2 | 126.5 | 342.8 | 1504.8 | 2379.7 | 1.70 |
-| 16 | 4 | 107.2 | 412.3 | 1769.6 | 2774.3 | 1.25 |
+### `MAX_WAIT_MS` Sweep (`W=1`, `ORT_INTRA_OP_THREADS=6`, `64` `routing_key`s, Concurrency 64 / 16 / 256)
 
-### 64 Distinct `routing_key`s (Consistent Hashing, Unpinned Threads, Median of 3 Runs)
+| Concurrency | `MAX_BATCH_SIZE` | `MAX_WAIT_MS` | Throughput (req/s) `[min–max]` | p50 (ms) | p95 (ms) | p99 (ms) | Mean Batch | Idle Frac | Deadline:Full |
+|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| 64 | 1 | 10 | 194.0 [191.6–210.3] | 329.6 | 340.7 | 349.3 | 1.00 | 0.006 | 0:5000 |
+| 64 | 16 | 0 | 128.3 [111.6–134.9] | 322.9 | 1478.3 | 2387.4 | 1.28 | 0.458 | 3883:23 |
+| 64 | 16 | 1 | 122.3 [120.2–153.2] | 342.5 | 1523.4 | 2375.1 | 1.34 | 0.469 | 3716:14 |
+| 64 | 16 | 2 | 126.7 [107.0–137.8] | 342.2 | 1504.8 | 2394.3 | 1.48 | 0.471 | 3367:12 |
+| 64 | 16 | 5 | 126.0 [110.4–145.7] | 322.7 | 1521.8 | 2360.2 | 1.91 | 0.488 | 2607:15 |
+| 64 | 16 | 10 | 116.8 [113.2–143.9] | 347.4 | 1676.1 | 2701.8 | 2.49 | 0.521 | 1975:24 |
+| 16 | 1 | 10 | 191.7 [191.1–192.2] | 83.4 | 85.6 | 87.0 | 1.00 | 0.003 | 0:5000 |
+| 16 | 16 | 0 | 229.8 [229.3–230.1] | 69.3 | 75.4 | 80.2 | 7.91 | 0.002 | 632:0 |
+| 16 | 16 | 10 | 229.5 [228.9–229.9] | 69.4 | 75.5 | 80.9 | 7.97 | 0.003 | 627:0 |
+| 256 | 1 | 10 | 135.6 [127.3–138.8] | 1250.4 | 5516.6 | 7985.2 | 1.00 | 0.324 | 0:5000 |
+| 256 | 16 | 0 | 125.3 [114.0–136.6] | 1381.0 | 5867.8 | 8618.1 | 1.33 | 0.424 | 3733:17 |
+| 256 | 16 | 10 | 113.4 [105.8–134.5] | 1525.4 | 6461.9 | 9906.6 | 2.53 | 0.522 | 1970:5 |
 
-| `MAX_BATCH_SIZE` | Workers | Throughput (req/s) | p50 (ms) | p95 (ms) | p99 (ms) | Mean Batch Size |
-|---:|---:|---:|---:|---:|---:|---:|
-| 1 | 1 | 165.8 | 384.6 | 397.3 | 402.6 | 1.00 |
-| 1 | 2 | 121.6 | 369.1 | 1508.9 | 2430.5 | 1.00 |
-| 1 | 4 | 106.7 | 413.6 | 1713.0 | 2770.0 | 1.00 |
-| 16 | 1 | 122.0 | 320.0 | 1620.1 | 2604.8 | 3.15 |
-| 16 | 2 | 112.4 | 382.8 | 1690.6 | 2791.8 | 1.71 |
-| 16 | 4 | 105.7 | 420.0 | 1761.2 | 2788.0 | 1.38 |
+Source: [results/wait_sweep.md](results/wait_sweep.md) ([results/wait_sweep.json](results/wait_sweep.json)).
 
-### Chaos test (keyless `SIGKILL` failover)
+### ONNX Parity Check
 
-Steady keyless load at concurrency 16 (power-of-two-choices routing) against 3 `onnx-text` workers; `chaos-worker-0` was killed with `SIGKILL` at `t = 10s` and load continued for 20s ([results/chaos.md](results/chaos.md)):
+| Metric | Value |
+|---|---:|
+| Min cosine similarity (`max_seq_length=128`) | 1.000000 |
+| Mean cosine similarity (`max_seq_length=128`) | 1.000000 |
+| Min cosine similarity (default `max_seq_length=256`) | 0.960052 |
+| Mean cosine similarity (default `max_seq_length=256`) | 0.998712 |
+
+Source: [results/parity.md](results/parity.md).
+
+### Chaos Test (Keyless `SIGKILL` Failover)
 
 | Metric | Value |
 |---|---:|
@@ -142,6 +151,28 @@ Steady keyless load at concurrency 16 (power-of-two-choices routing) against 3 `
 | Failed by status | none |
 | Time until error rate returned to zero | 0.00s |
 | p99 latency in 5s after kill | 150.4 ms |
+
+Source: [results/chaos.md](results/chaos.md).
+
+## Limitations
+
+- **Single-machine benchmarks:** The load generator, gateway, Redis, and all workers share one 10-core host over loopback, so CPU contention affects multi-worker and high-concurrency runs.
+- **Run-to-run noise:** Identical configs varied substantially across runs (e.g. `150.0–212.7 req/s` for `W=2, threads=3, MAX_BATCH_SIZE=1`, `189.5–289.7 req/s` for `W=3, threads=2, MAX_BATCH_SIZE=1`, and `120.6–170.3 req/s` for `W=2, threads=3, MAX_BATCH_SIZE=16`), so differences under ~30% are within noise.
+- **Redis single point of failure:** Rate limiting and worker discovery depend on a single Redis instance; rate-limit state is lost on Redis restart.
+- **HalluciSense adapter contract is unverified:** Payload and response field names in `inferflow/gateway/scorer.py` are assumed (see below).
+- **Kubernetes manifests:** Validated against schema in CI, but not tested on a live cluster.
+
+## How to reproduce
+
+```bash
+python scripts/export_model.py
+PYTHONPATH=. python scripts/parity_check.py
+python scripts/benchmark.py                  # full matrix (keyless, 64_keys, pinned_64_keys)
+python scripts/benchmark.py --pinned-only    # interleaved 5-rep pinned matrix only
+python scripts/benchmark.py --wait-sweep     # MAX_WAIT_MS sweep at concurrency 64, 16, 256
+python scripts/chaos_test.py                 # 3-worker SIGKILL failover test
+pytest -v
+```
 
 Reproduce both suites or run ad-hoc load tests:
 
