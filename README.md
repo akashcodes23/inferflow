@@ -1,5 +1,7 @@
 # InferFlow
 
+[![CI](https://github.com/akashcodes23/inferflow/actions/workflows/ci.yml/badge.svg)](https://github.com/akashcodes23/inferflow/actions/workflows/ci.yml)
+
 A small, production-shaped **ML/LLM inference serving platform**: an authenticated, rate-limited API gateway in front of a pool of batching inference workers, with optional **reliability scoring of model output via [HalluciSense](https://github.com/akashcodes23/HalluciSense)**.
 
 ```

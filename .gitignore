@@ -2,5 +2,8 @@ __pycache__/
 *.pyc
 .pytest_cache/
 .venv/
+.venv_ci/
 .env
 dump.rdb
+models/
+results/*.tmp
