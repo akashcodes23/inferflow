@@ -100,10 +100,21 @@ async def test_same_routing_key_sticks_to_one_worker(redis, redis_url):
         assert len(seen) == 1
 
 
+async def test_keyless_requests_spread_across_workers(redis, redis_url):
+    async with stack(redis, redis_url, workers=("w1", "w2", "w3")) as (c, _):
+        rs = await asyncio.gather(*(c.post("/v1/infer", json={"input": "x"}, headers=KEY) for _ in range(60)))
+        assert all(r.status_code == 200 for r in rs)
+        seen = {r.json()["worker_id"] for r in rs}
+        assert len(seen) >= 2  # power-of-two-choices spreads across workers rather than pinning one
+
+
 async def test_failover_when_primary_worker_is_dead(redis, redis_url):
     async with stack(redis, redis_url, workers=("w1", "w2"), dead=("w1",)) as (c, t):
         for i in range(20):  # keys that hash to the dead worker must still succeed
             r = await c.post("/v1/infer", json={"input": "x", "routing_key": f"k{i}"}, headers=KEY)
+            assert r.status_code == 200 and r.json()["worker_id"] == "w2"
+        for _ in range(10):  # keyless requests also fail over cleanly
+            r = await c.post("/v1/infer", json={"input": "x"}, headers=KEY)
             assert r.status_code == 200 and r.json()["worker_id"] == "w2"
 
 

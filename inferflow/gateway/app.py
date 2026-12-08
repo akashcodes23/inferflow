@@ -37,6 +37,7 @@ def create_app(config: GatewayConfig | None = None, redis_client: aioredis.Redis
         app.state.registry = WorkerRegistry(redis)
         app.state.limiter = RateLimiter(redis, cfg.rate_limit, cfg.rate_window_s)
         app.state.ring = HashRing(virtual_nodes=cfg.virtual_nodes)
+        app.state.in_flight: dict[str, int] = {}
         app.state.http = http_client or httpx.AsyncClient(timeout=cfg.upstream_timeout_s)
         app.state.scorer = scorer or HalluciSenseScorer(
             cfg.hallucisense_url, cfg.hallucisense_path, cfg.hallucisense_api_key,
@@ -89,10 +90,19 @@ def create_app(config: GatewayConfig | None = None, redis_client: aioredis.Redis
                 raise HTTPException(status_code=429, detail="rate limit exceeded", headers={"Retry-After": str(limit.retry_after_s)})
 
             ring = await refresh_ring(request)
-            candidates = ring.candidates(req.routing_key or client, count=2)
+            in_flight: dict[str, int] = request.app.state.in_flight
+            candidates = (
+                ring.candidates(req.routing_key, count=2)
+                if req.routing_key
+                else ring.p2c_candidates(in_flight)
+            )
             if not candidates:  # cache may be stale-empty: look once more before giving up
                 ring = await refresh_ring(request, force=True)
-                candidates = ring.candidates(req.routing_key or client, count=2)
+                candidates = (
+                    ring.candidates(req.routing_key, count=2)
+                    if req.routing_key
+                    else ring.p2c_candidates(in_flight)
+                )
             if not candidates:
                 status = 503
                 raise HTTPException(status_code=503, detail="no live workers")
@@ -100,6 +110,7 @@ def create_app(config: GatewayConfig | None = None, redis_client: aioredis.Redis
             upstream = None
             last_reason = "unknown"
             for worker_id, url in candidates:  # primary, then one failover
+                in_flight[worker_id] = in_flight.get(worker_id, 0) + 1
                 try:
                     r = await request.app.state.http.post(f"{url}/infer", json={"input": req.input})
                     if r.status_code == 503:
@@ -113,6 +124,8 @@ def create_app(config: GatewayConfig | None = None, redis_client: aioredis.Redis
                     last_reason = "timeout"
                 except httpx.HTTPError:
                     last_reason = "error"
+                finally:
+                    in_flight[worker_id] = max(0, in_flight.get(worker_id, 0) - 1)
                 metrics.GATEWAY_UPSTREAM_ERRORS.labels(last_reason).inc()
             if upstream is None:
                 last_refresh["at"] = 0.0  # membership may have changed; re-read on the next request
@@ -163,3 +176,6 @@ def create_app(config: GatewayConfig | None = None, redis_client: aioredis.Redis
 
 def app_factory() -> FastAPI:  # uvicorn --factory inferflow.gateway.app:app_factory
     return create_app()
+
+
+app = create_app()  # module-level ASGI app for platforms like Vercel

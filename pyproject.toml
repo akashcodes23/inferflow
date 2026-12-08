@@ -1,0 +1,2 @@
+[tool.vercel]
+entrypoint = "inferflow.gateway.app:app"

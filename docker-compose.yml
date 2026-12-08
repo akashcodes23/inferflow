@@ -4,14 +4,19 @@ services:
     healthcheck: {test: ["CMD", "redis-cli", "ping"], interval: 3s, retries: 10}
 
   worker1: &worker
-    build: .
+    build:
+      context: .
+      args:
+        INSTALL_WORKER_DEPS: "true"
+    volumes: ["./models:/app/models:ro"]
     environment: &worker-env
       SERVICE: worker
       PORT: "8001"
       REDIS_URL: redis://redis:6379/0
       WORKER_ID: worker1
       ADVERTISE_URL: http://worker1:8001
-      MODEL_BACKEND: ${MODEL_BACKEND:-hash-embed}
+      MODEL_BACKEND: ${MODEL_BACKEND:-onnx-text}
+      MODEL_PATH: ${MODEL_PATH:-/app/models/minilm}
       MAX_BATCH_SIZE: "16"
       MAX_WAIT_MS: "10"
     depends_on: {redis: {condition: service_healthy}}
@@ -28,6 +33,7 @@ services:
     ports: ["8000:8000"]
     environment:
       SERVICE: gateway
+      UVICORN_WORKERS: ${GATEWAY_WORKERS:-2}
       REDIS_URL: redis://redis:6379/0
       API_KEYS: ${API_KEYS:-dev-key:dev}
       RATE_LIMIT: "600"

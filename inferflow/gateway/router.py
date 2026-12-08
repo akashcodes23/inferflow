@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import bisect
 import hashlib
+import random
 
 
 def _hash(value: str) -> int:
@@ -49,3 +50,14 @@ class HashRing:
                 if len(picked) == min(count, len(self._urls)):
                     break
         return [(w, self._urls[w]) for w in picked]
+
+    def p2c_candidates(self, in_flight: dict[str, int]) -> list[tuple[str, str]]:
+        """Power-of-two-choices: pick two random workers, prefer fewer in-flight, failover to the other."""
+        if not self._urls:
+            return []
+        if len(self._urls) == 1:
+            return list(self._urls.items())
+        a, b = random.sample(list(self._urls.items()), 2)
+        if in_flight.get(b[0], 0) < in_flight.get(a[0], 0):
+            return [b, a]
+        return [a, b]
