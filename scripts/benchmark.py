@@ -300,7 +300,7 @@ def _run_single(
 def _render_table(cells: list[dict], show_threads: bool = False) -> list[str]:
     if show_threads:
         lines = [
-            "| `MAX_BATCH_SIZE` | Workers | `ORT_INTRA_OP_THREADS` | Throughput (req/s) | p50 (ms) | p95 (ms) | p99 (ms) | Mean Batch Size |",
+            "| `MAX_BATCH_SIZE` | Workers | `ORT_INTRA_OP_THREADS` | Throughput (req/s) [min–max] | p50 (ms) | p95 (ms) | p99 (ms) | Mean Batch Size |",
             "|---:|---:|---:|---:|---:|---:|---:|---:|",
         ]
     else:
@@ -311,9 +311,11 @@ def _render_table(cells: list[dict], show_threads: bool = False) -> list[str]:
     for c in cells:
         m = c["median"]
         if show_threads:
+            mn, mx = c.get("min", {}), c.get("max", {})
+            tp_range = f"{m['throughput_rps']:.1f} [{mn['throughput_rps']:.1f}–{mx['throughput_rps']:.1f}]" if mn else f"{m['throughput_rps']:.1f}"
             lines.append(
                 f"| {c['max_batch_size']} | {c['workers']} | {c.get('ort_intra_op_threads', '-')} | "
-                f"{m['throughput_rps']:.1f} | {m['p50_ms']:.1f} | {m['p95_ms']:.1f} | "
+                f"{tp_range} | {m['p50_ms']:.1f} | {m['p95_ms']:.1f} | "
                 f"{m['p99_ms']:.1f} | {m['mean_batch_size']:.2f} |"
             )
         else:
@@ -369,17 +371,23 @@ def _run_matrix(
     routing_keys: int,
     cores_for_workers: int | None = None,
     worker_counts: list[int] | None = None,
+    repetitions: int = REPETITIONS,
+    interleaved: bool = False,
 ) -> list[dict]:
-    cells: list[dict] = []
-    for max_batch_size in BATCH_SIZES:
-        for num_workers in (worker_counts or WORKER_COUNTS):
-            ort_threads = max(1, cores_for_workers // num_workers) if cores_for_workers else None
-            runs = []
-            for rep in range(1, REPETITIONS + 1):
+    w_counts = worker_counts or WORKER_COUNTS
+    configs = [(bs, nw) for bs in BATCH_SIZES for nw in w_counts]
+    runs_by_cfg: dict[tuple[int, int], list[dict]] = {cfg: [] for cfg in configs}
+
+    if interleaved:
+        for rep in range(1, repetitions + 1):
+            shift = (rep - 1) % len(configs)
+            order = configs[shift:] + configs[:shift]
+            for max_batch_size, num_workers in order:
+                ort_threads = max(1, cores_for_workers // num_workers) if cores_for_workers else None
                 t_label = f", threads={ort_threads}" if ort_threads is not None else ""
                 print(
                     f"[{variant_name}] Running MAX_BATCH_SIZE={max_batch_size}, workers={num_workers}"
-                    f"{t_label} (rep {rep}/{REPETITIONS})...",
+                    f"{t_label} (rep {rep}/{repetitions})...",
                     flush=True,
                 )
                 res = _run_single(redis_url, max_batch_size, num_workers, routing_keys, ort_threads)
@@ -389,24 +397,42 @@ def _run_matrix(
                     f"mean_batch={res['mean_batch_size']:.2f} | codes={res['status_codes']}",
                     flush=True,
                 )
-                runs.append(res)
+                runs_by_cfg[(max_batch_size, num_workers)].append(res)
+    else:
+        for max_batch_size, num_workers in configs:
+            ort_threads = max(1, cores_for_workers // num_workers) if cores_for_workers else None
+            for rep in range(1, repetitions + 1):
+                t_label = f", threads={ort_threads}" if ort_threads is not None else ""
+                print(
+                    f"[{variant_name}] Running MAX_BATCH_SIZE={max_batch_size}, workers={num_workers}"
+                    f"{t_label} (rep {rep}/{repetitions})...",
+                    flush=True,
+                )
+                res = _run_single(redis_url, max_batch_size, num_workers, routing_keys, ort_threads)
+                print(
+                    f"  -> {res['throughput_rps']:.1f} req/s | "
+                    f"p50={res['p50_ms']:.1f}ms p95={res['p95_ms']:.1f}ms p99={res['p99_ms']:.1f}ms | "
+                    f"mean_batch={res['mean_batch_size']:.2f} | codes={res['status_codes']}",
+                    flush=True,
+                )
+                runs_by_cfg[(max_batch_size, num_workers)].append(res)
 
-            median = {
-                "throughput_rps": statistics.median(r["throughput_rps"] for r in runs),
-                "p50_ms": statistics.median(r["p50_ms"] for r in runs),
-                "p95_ms": statistics.median(r["p95_ms"] for r in runs),
-                "p99_ms": statistics.median(r["p99_ms"] for r in runs),
-                "mean_batch_size": statistics.median(r["mean_batch_size"] for r in runs),
-            }
-            cell: dict = {
-                "max_batch_size": max_batch_size,
-                "workers": num_workers,
-                "median": median,
-                "runs": runs,
-            }
-            if ort_threads is not None:
-                cell["ort_intra_op_threads"] = ort_threads
-            cells.append(cell)
+    cells: list[dict] = []
+    metrics_keys = ["throughput_rps", "p50_ms", "p95_ms", "p99_ms", "mean_batch_size"]
+    for max_batch_size, num_workers in configs:
+        runs = runs_by_cfg[(max_batch_size, num_workers)]
+        ort_threads = max(1, cores_for_workers // num_workers) if cores_for_workers else None
+        cell: dict = {
+            "max_batch_size": max_batch_size,
+            "workers": num_workers,
+            "median": {k: statistics.median(r[k] for r in runs) for k in metrics_keys},
+            "min": {k: min(r[k] for r in runs) for k in metrics_keys},
+            "max": {k: max(r[k] for r in runs) for k in metrics_keys},
+            "runs": runs,
+        }
+        if ort_threads is not None:
+            cell["ort_intra_op_threads"] = ort_threads
+        cells.append(cell)
     return cells
 
 
@@ -456,6 +482,8 @@ def main() -> None:
                 64,
                 cores_for_workers=args.cores_for_workers,
                 worker_counts=[1, 2, 3],
+                repetitions=5,
+                interleaved=True,
             )
 
     payload = {"system": sys_info, "variants": variants}

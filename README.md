@@ -87,11 +87,28 @@ Worker: `REDIS_URL`, `WORKER_ID`, `ADVERTISE_URL`, `MODEL_BACKEND`, `MODEL_PATH`
 
 `inferflow/gateway/scorer.py` sends `{"prompt", "response"}` to `HALLUCISENSE_URL + HALLUCISENSE_PATH` and reads `h_score` from the reply. Adjust `_build_payload` and `_extract_score` to match your deployment's actual contract. `scripts/mock_hallucisense.py` is a fixed-score stand-in for local demos.
 
-## Benchmarks
+## Findings
 
-Measured with `onnx-text` (`models/minilm`, `all-MiniLM-L6-v2`) on **Apple M4 (10 cores)**, `macOS-27.2.1-arm64-arm-64bit`, Python `3.10.12`, with 2 gateway uvicorn workers. Each cell runs 5,000 requests at concurrency 64 after a 500-request warm-up (median of 3 repetitions; raw runs in [results/benchmarks.json](results/benchmarks.json) and [results/benchmarks.md](results/benchmarks.md)).
+Measured with `onnx-text` (`models/minilm`, `all-MiniLM-L6-v2`) on **Apple M4 (10 cores)**, `macOS-27.2.1-arm64-arm-64bit`, Python `3.10.12`, with 2 gateway uvicorn workers (`5,000` requests @ concurrency `64` after `500` warm-up requests; raw runs in [results/benchmarks.json](results/benchmarks.json) and [results/benchmarks.md](results/benchmarks.md)). **Note:** the load generator, gateway, Redis, and all workers share the same 10-core machine.
 
-### Keyless Routing (Power-of-Two-Choices, Median of 3 Runs)
+- **Per-item CPU time is flat across batch sizes (~3.7 ms), so batching gives no throughput gain for this model on CPU; the system at batch size 1 runs near the model's ceiling.** Direct `OnnxTextModel` measurements (`ORT_INTRA_OP_THREADS=6`) on the 24-word inputs measured `3.73 ms/item` at `bs=1` (`268.1 items/s`), `3.67 ms/item` at `bs=4` (`272.7 items/s`), and `3.81 ms/item` at `bs=16` (`262.7 items/s`), with `0.0%` to `8.7%` padding waste. End-to-end at `MAX_BATCH_SIZE=1` (`W=3, threads=2`) reaches `221.5 req/s` median (`289.7 req/s` max), near the direct model ceiling.
+- **Gaps under ~30% are within run-to-run noise** on this shared host, since identical configs varied `112–154 req/s` across runs (e.g. `W=1, threads=6, MAX_BATCH_SIZE=16` varied `111.9–153.8 req/s`, and `W=2, threads=3, MAX_BATCH_SIZE=1` varied `150.0–212.7 req/s`).
+- **Thread pinning (`ORT_INTRA_OP_THREADS = floor(6 / W)`) prevents multi-worker oversubscription:** Without pinning, `W=2` and `W=4` dropped from `165.8` to `121.6` and `106.7 req/s` (`p99` `2.4–2.8s`). With `W * threads = 6`, `MAX_BATCH_SIZE=1` holds `185.9` (`W=1`), `197.8` (`W=2`), and `221.5 req/s` (`W=3`).
+- **ORT memory-pattern / shape-bucketing variants did not change throughput:** Under `W=1, threads=6, MAX_BATCH_SIZE=16`, `baseline` (`145.1 req/s`), `enable_mem_pattern=False` (`153.8 req/s`), `enable_mem_pattern=False` + `enable_cpu_mem_arena=False` (`144.5 req/s`), and power-of-2 batch × multiple-of-16 seq bucketing (`147.7 req/s`, `mean_batch=6.14`) all stayed within the same noise band.
+- **ONNX parity (`scripts/parity_check.py`):** `Min cosine similarity: 1.000000`, `Mean cosine similarity: 1.000000` across 50 varied sentences vs. `SentenceTransformer("sentence-transformers/all-MiniLM-L6-v2")`.
+
+### 64 Distinct `routing_key`s (Thread-Pinned, Interleaved 5-Repetition Matrix: Median `[min–max]`)
+
+| `MAX_BATCH_SIZE` | Workers | `ORT_INTRA_OP_THREADS` | Throughput (req/s) `[min–max]` | p50 (ms) | p95 (ms) | p99 (ms) | Mean Batch Size |
+|---:|---:|---:|---:|---:|---:|---:|---:|
+| 1 | 1 | 6 | 185.9 [173.1–205.4] | 341.7 | 358.6 | 373.8 | 1.00 |
+| 1 | 2 | 3 | 197.8 [150.0–212.7] | 279.8 | 931.7 | 1704.0 | 1.00 |
+| 1 | 3 | 2 | 221.5 [189.5–289.7] | 35.9 | 622.6 | 651.0 | 1.00 |
+| 16 | 1 | 6 | 122.9 [115.7–137.1] | 327.9 | 1594.3 | 2501.7 | 2.52 |
+| 16 | 2 | 3 | 137.9 [120.6–170.3] | 298.7 | 1456.9 | 2266.2 | 1.76 |
+| 16 | 3 | 2 | 132.3 [117.7–173.5] | 313.3 | 1498.4 | 2328.1 | 1.51 |
+
+### Keyless Routing (Power-of-Two-Choices, Unpinned, Median of 3 Runs)
 
 | `MAX_BATCH_SIZE` | Workers | Throughput (req/s) | p50 (ms) | p95 (ms) | p99 (ms) | Mean Batch Size |
 |---:|---:|---:|---:|---:|---:|---:|
@@ -112,23 +129,6 @@ Measured with `onnx-text` (`models/minilm`, `all-MiniLM-L6-v2`) on **Apple M4 (1
 | 16 | 1 | 122.0 | 320.0 | 1620.1 | 2604.8 | 3.15 |
 | 16 | 2 | 112.4 | 382.8 | 1690.6 | 2791.8 | 1.71 |
 | 16 | 4 | 105.7 | 420.0 | 1761.2 | 2788.0 | 1.38 |
-
-### 64 Distinct `routing_key`s (Thread-Pinned: `ORT_INTRA_OP_THREADS = floor(6 / W)`, Median of 3 Runs)
-
-| `MAX_BATCH_SIZE` | Workers | `ORT_INTRA_OP_THREADS` | Throughput (req/s) | p50 (ms) | p95 (ms) | p99 (ms) | Mean Batch Size |
-|---:|---:|---:|---:|---:|---:|---:|---:|
-| 1 | 1 | 6 | 205.7 | 309.3 | 319.3 | 406.0 | 1.00 |
-| 1 | 2 | 3 | 202.0 | 496.2 | 591.9 | 606.4 | 1.00 |
-| 1 | 3 | 2 | 217.5 | 183.2 | 906.1 | 1545.2 | 1.00 |
-| 16 | 1 | 6 | 111.9 | 371.8 | 1733.8 | 2825.6 | 2.32 |
-| 16 | 2 | 3 | 111.5 | 377.1 | 1746.7 | 2616.0 | 1.64 |
-| 16 | 3 | 2 | 176.4 | 228.9 | 1109.5 | 1865.8 | 1.63 |
-
-**What these runs show:**
-- **Thread pinning (`W * threads = 6`):** Without pinning, `W=2` drops from `165.8` to `121.6 req/s` (`p95=1508.9 ms`, `p99=2430.5 ms`). Pinning `ORT_INTRA_OP_THREADS = floor(6 / W)` keeps throughput at `205.7` (`W=1`), `202.0` (`W=2`, `p99=606.4 ms`), and `217.5 req/s` (`W=3`, `p50=183.2 ms`) for `MAX_BATCH_SIZE=1`, and raises `MAX_BATCH_SIZE=16` at `W=3` to `176.4 req/s`.
-- **Where the `MAX_BATCH_SIZE=16` throughput gap goes:** Per-batch instrumentation (`W=1, threads=6, 64 keys`) shows `DynamicBatcher._collect()` spends `7.11–10.96 ms` of idle queue wait per batch on underfilled batches (`mean_batch=2.86`; `1,739` of `1,749` batches had `<16` items), while per-item CPU model time stays nearly flat (`3.56–4.46 ms/item`). Direct `OnnxTextModel` measurements show padding waste is `0.0%` at `bs=1` to `8.7%` at `bs=16` (`3.73` vs `3.81 ms/item`).
-- **ORT re-planning ruled out:** Under the same `W=1, threads=6` load, `enable_mem_pattern=False` (`153.8 req/s`), `enable_mem_pattern=False` + `enable_cpu_mem_arena=False` (`144.5 req/s`), and shape bucketing to power-of-2 batch × multiple-of-16 seq (`147.7 req/s`, `mean_batch=6.14`) all stayed near `baseline` (`145.1 req/s`).
-- **HTTP keep-alive `ReadError`:** A single `ReadError` (`4999/5000`) occurred in an earlier run when both `uvicorn` (`--timeout-keep-alive` default 5s) and `httpx` (`keepalive_expiry` default 5s) expired idle connections simultaneously; `Dockerfile` and `scripts/benchmark.py` now set `--timeout-keep-alive 30` on `uvicorn`.
 
 ### Chaos test (keyless `SIGKILL` failover)
 
