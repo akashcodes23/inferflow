@@ -2,6 +2,13 @@
 name = "inferflow"
 version = "0.1.0"
 requires-python = ">=3.10"
+dependencies = [
+    "fastapi==0.115.6",
+    "uvicorn[standard]==0.34.0",
+    "httpx==0.28.1",
+    "redis==5.2.1",
+    "prometheus-client==0.21.1",
+]
 
 [tool.vercel]
 entrypoint = "inferflow.gateway.app:app"

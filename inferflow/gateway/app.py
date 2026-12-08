@@ -152,6 +152,10 @@ def create_app(config: GatewayConfig | None = None, redis_client: aioredis.Redis
     async def workers(request: Request, _: str = Depends(authenticate)) -> dict:
         return {"workers": await request.app.state.registry.live_workers()}
 
+    @app.get("/")
+    async def root() -> dict:
+        return {"service": "inferflow-gateway", "health": "/healthz", "ready": "/readyz", "infer": "/v1/infer"}
+
     @app.get("/healthz")
     async def healthz() -> dict:
         return {"status": "ok"}
