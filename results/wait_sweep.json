@@ -1,0 +1,1853 @@
+{
+  "system": {
+    "cpu_model": "Apple M4",
+    "cpu_cores": 10,
+    "os": "macOS-27.2.1-arm64-arm-64bit",
+    "python_version": "3.10.12",
+    "model_backend": "onnx-text",
+    "model_path": "models/minilm",
+    "concurrency": 64,
+    "warmup_requests": 500,
+    "measure_requests": 5000,
+    "repetitions": 3
+  },
+  "concurrency_sweeps": {
+    "64": [
+      {
+        "max_batch_size": 1,
+        "max_wait_ms": 10,
+        "median": {
+          "throughput_rps": 193.955178048455,
+          "p50_ms": 329.5595409999805,
+          "p95_ms": 340.747208000721,
+          "p99_ms": 349.3436249991646,
+          "mean_batch_size": 1.0,
+          "model_idle_fraction": 0.006248461985248532,
+          "flush_deadline": 0.0,
+          "flush_full": 5000.0,
+          "deadline_share": 0.0
+        },
+        "min": {
+          "throughput_rps": 191.57809017746533,
+          "p50_ms": 295.69949999995515,
+          "p95_ms": 313.0626669999401,
+          "p99_ms": 319.464665999476,
+          "mean_batch_size": 1.0,
+          "model_idle_fraction": 0.005605115670809124,
+          "flush_deadline": 0.0,
+          "flush_full": 5000.0,
+          "deadline_share": 0.0
+        },
+        "max": {
+          "throughput_rps": 210.25895125071335,
+          "p50_ms": 333.39904100012063,
+          "p95_ms": 439.0713749999122,
+          "p99_ms": 941.9757910000044,
+          "mean_batch_size": 1.0,
+          "model_idle_fraction": 0.006512213402501188,
+          "flush_deadline": 0.0,
+          "flush_full": 5000.0,
+          "deadline_share": 0.0
+        },
+        "runs": [
+          {
+            "wall_s": 24.87333824999996,
+            "ok_count": 5000,
+            "status_codes": {
+              "200": 5000
+            },
+            "throughput_rps": 201.0184539664678,
+            "p50_ms": 295.69949999995515,
+            "p95_ms": 439.0713749999122,
+            "p99_ms": 941.9757910000044,
+            "mean_batch_size": 1.0,
+            "model_busy_s": 24.73392031198955,
+            "model_idle_fraction": 0.005605115670809124,
+            "flush_full": 5000.0,
+            "flush_deadline": 0.0,
+            "deadline_share": 0.0
+          },
+          {
+            "wall_s": 23.780200416000298,
+            "ok_count": 5000,
+            "status_codes": {
+              "200": 5000
+            },
+            "throughput_rps": 210.25895125071335,
+            "p50_ms": 304.558167000323,
+            "p95_ms": 313.0626669999401,
+            "p99_ms": 319.464665999476,
+            "mean_batch_size": 1.0,
+            "model_busy_s": 23.632438837991685,
+            "model_idle_fraction": 0.006213638885448236,
+            "flush_full": 5000.0,
+            "flush_deadline": 0.0,
+            "deadline_share": 0.0
+          },
+          {
+            "wall_s": 25.77915191700049,
+            "ok_count": 5000,
+            "status_codes": {
+              "200": 5000
+            },
+            "throughput_rps": 193.955178048455,
+            "p50_ms": 329.5595409999805,
+            "p95_ms": 336.095333999765,
+            "p99_ms": 340.5736249997062,
+            "mean_batch_size": 1.0,
+            "model_busy_s": 25.6171862579522,
+            "model_idle_fraction": 0.006282815647689399,
+            "flush_full": 5000.0,
+            "flush_deadline": 0.0,
+            "deadline_share": 0.0
+          },
+          {
+            "wall_s": 26.099017874999845,
+            "ok_count": 5000,
+            "status_codes": {
+              "200": 5000
+            },
+            "throughput_rps": 191.57809017746533,
+            "p50_ms": 333.39904100012063,
+            "p95_ms": 342.4657079995086,
+            "p99_ms": 360.4684579995592,
+            "mean_batch_size": 1.0,
+            "model_busy_s": 25.935939153955587,
+            "model_idle_fraction": 0.006248461985248532,
+            "flush_full": 5000.0,
+            "flush_deadline": 0.0,
+            "deadline_share": 0.0
+          },
+          {
+            "wall_s": 26.05250358399917,
+            "ok_count": 5000,
+            "status_codes": {
+              "200": 5000
+            },
+            "throughput_rps": 191.92013481080113,
+            "p50_ms": 332.7985420000914,
+            "p95_ms": 340.747208000721,
+            "p99_ms": 349.3436249991646,
+            "mean_batch_size": 1.0,
+            "model_busy_s": 25.88284412099074,
+            "model_idle_fraction": 0.006512213402501188,
+            "flush_full": 5000.0,
+            "flush_deadline": 0.0,
+            "deadline_share": 0.0
+          }
+        ]
+      },
+      {
+        "max_batch_size": 16,
+        "max_wait_ms": 0,
+        "median": {
+          "throughput_rps": 128.27509788335857,
+          "p50_ms": 322.88599999992584,
+          "p95_ms": 1478.2626669998535,
+          "p99_ms": 2387.4472500001502,
+          "mean_batch_size": 1.278118609406953,
+          "model_idle_fraction": 0.4577248059377925,
+          "flush_deadline": 3883.0,
+          "flush_full": 23.0,
+          "deadline_share": 0.9942586120818772
+        },
+        "min": {
+          "throughput_rps": 111.60520035368484,
+          "p50_ms": 306.5619589997368,
+          "p95_ms": 1423.05666700031,
+          "p99_ms": 2229.785250000077,
+          "mean_batch_size": 1.2275963663147558,
+          "model_idle_fraction": 0.4491550745462306,
+          "flush_deadline": 3334.0,
+          "flush_full": 13.0,
+          "deadline_share": 0.9855158143659474
+        },
+        "max": {
+          "throughput_rps": 134.90345212875116,
+          "p50_ms": 385.0671660002263,
+          "p95_ms": 1640.2100830000563,
+          "p99_ms": 2634.8886250007126,
+          "mean_batch_size": 1.4779781259237363,
+          "model_idle_fraction": 0.5185409395700764,
+          "flush_deadline": 4060.0,
+          "flush_full": 49.0,
+          "deadline_share": 0.9968082494475816
+        },
+        "runs": [
+          {
+            "wall_s": 38.316389916999924,
+            "ok_count": 5000,
+            "status_codes": {
+              "200": 5000
+            },
+            "throughput_rps": 130.49246055880744,
+            "p50_ms": 322.88599999992584,
+            "p95_ms": 1478.2626669998535,
+            "p99_ms": 2387.4472500001502,
+            "mean_batch_size": 1.2275963663147558,
+            "model_busy_s": 20.778027778004343,
+            "model_idle_fraction": 0.4577248059377925,
+            "flush_full": 13.0,
+            "flush_deadline": 4060.0,
+            "deadline_share": 0.9968082494475816
+          },
+          {
+            "wall_s": 37.06354375000001,
+            "ok_count": 5000,
+            "status_codes": {
+              "200": 5000
+            },
+            "throughput_rps": 134.90345212875116,
+            "p50_ms": 310.567084000013,
+            "p95_ms": 1423.05666700031,
+            "p99_ms": 2229.785250000077,
+            "mean_batch_size": 1.3301409949454641,
+            "model_busy_s": 20.416264994021276,
+            "model_idle_fraction": 0.4491550745462306,
+            "flush_full": 18.0,
+            "flush_deadline": 3741.0,
+            "deadline_share": 0.9952114924181963
+          },
+          {
+            "wall_s": 38.978726833999644,
+            "ok_count": 5000,
+            "status_codes": {
+              "200": 5000
+            },
+            "throughput_rps": 128.27509788335857,
+            "p50_ms": 306.5619589997368,
+            "p95_ms": 1473.6791670002276,
+            "p99_ms": 2378.1360839993795,
+            "mean_batch_size": 1.4779781259237363,
+            "model_busy_s": 21.286722630999066,
+            "model_idle_fraction": 0.45388871417853816,
+            "flush_full": 49.0,
+            "flush_deadline": 3334.0,
+            "deadline_share": 0.9855158143659474
+          },
+          {
+            "wall_s": 43.764409708999665,
+            "ok_count": 5000,
+            "status_codes": {
+              "200": 5000
+            },
+            "throughput_rps": 114.24808499066322,
+            "p50_ms": 368.26716599989595,
+            "p95_ms": 1640.2100830000563,
+            "p99_ms": 2634.8886250007126,
+            "mean_batch_size": 1.278118609406953,
+            "model_busy_s": 21.611534831978133,
+            "model_idle_fraction": 0.5061847063474967,
+            "flush_full": 29.0,
+            "flush_deadline": 3883.0,
+            "deadline_share": 0.9925869120654397
+          },
+          {
+            "wall_s": 44.80077974999949,
+            "ok_count": 5000,
+            "status_codes": {
+              "200": 5000
+            },
+            "throughput_rps": 111.60520035368484,
+            "p50_ms": 385.0671660002263,
+            "p95_ms": 1633.6467499995706,
+            "p99_ms": 2492.1922920002544,
+            "mean_batch_size": 1.2481278082875686,
+            "model_busy_s": 21.569741324962706,
+            "model_idle_fraction": 0.5185409395700764,
+            "flush_full": 23.0,
+            "flush_deadline": 3983.0,
+            "deadline_share": 0.9942586120818772
+          }
+        ]
+      },
+      {
+        "max_batch_size": 16,
+        "max_wait_ms": 1,
+        "median": {
+          "throughput_rps": 122.31042846018856,
+          "p50_ms": 342.48783300063224,
+          "p95_ms": 1523.368916000436,
+          "p99_ms": 2375.1390419993186,
+          "mean_batch_size": 1.337971635001338,
+          "model_idle_fraction": 0.469102786103724,
+          "flush_deadline": 3716.0,
+          "flush_full": 14.0,
+          "deadline_share": 0.9963350785340314
+        },
+        "min": {
+          "throughput_rps": 120.19204946719967,
+          "p50_ms": 277.3580419998325,
+          "p95_ms": 1258.7107079998532,
+          "p99_ms": 2066.9212919997335,
+          "mean_batch_size": 1.3089005235602094,
+          "model_idle_fraction": 0.3596465755807049,
+          "flush_deadline": 3491.0,
+          "flush_full": 8.0,
+          "deadline_share": 0.9943805191329944
+        },
+        "max": {
+          "throughput_rps": 153.18189167374788,
+          "p50_ms": 361.1646669996844,
+          "p95_ms": 1599.1909160002251,
+          "p99_ms": 2530.9092500001498,
+          "mean_batch_size": 1.4286939125464417,
+          "model_idle_fraction": 0.4867670163805995,
+          "flush_deadline": 3806.0,
+          "flush_full": 21.0,
+          "deadline_share": 0.997713632466419
+        },
+        "runs": [
+          {
+            "wall_s": 32.63440570800003,
+            "ok_count": 4999,
+            "status_codes": {
+              "200": 4999,
+              "502": 1
+            },
+            "throughput_rps": 153.18189167374788,
+            "p50_ms": 277.3580419998325,
+            "p95_ms": 1258.7107079998532,
+            "p99_ms": 2066.9212919997335,
+            "mean_batch_size": 1.4286939125464417,
+            "model_busy_s": 20.89755344900641,
+            "model_idle_fraction": 0.3596465755807049,
+            "flush_full": 8.0,
+            "flush_deadline": 3491.0,
+            "deadline_share": 0.997713632466419
+          },
+          {
+            "wall_s": 39.96808329099986,
+            "ok_count": 5000,
+            "status_codes": {
+              "200": 5000
+            },
+            "throughput_rps": 125.0998193632647,
+            "p50_ms": 338.458250000258,
+            "p95_ms": 1474.2775830000028,
+            "p99_ms": 2339.3154579998736,
+            "mean_batch_size": 1.3252054068380599,
+            "model_busy_s": 20.512938636988565,
+            "model_idle_fraction": 0.4867670163805995,
+            "flush_full": 20.0,
+            "flush_deadline": 3753.0,
+            "deadline_share": 0.9946991783726478
+          },
+          {
+            "wall_s": 40.879588625,
+            "ok_count": 5000,
+            "status_codes": {
+              "200": 5000
+            },
+            "throughput_rps": 122.31042846018856,
+            "p50_ms": 342.48783300063224,
+            "p95_ms": 1573.597417000201,
+            "p99_ms": 2375.1390419993186,
+            "mean_batch_size": 1.337971635001338,
+            "model_busy_s": 21.028967648954676,
+            "model_idle_fraction": 0.4855875913561819,
+            "flush_full": 21.0,
+            "flush_deadline": 3716.0,
+            "deadline_share": 0.9943805191329944
+          },
+          {
+            "wall_s": 41.14572470799976,
+            "ok_count": 5000,
+            "status_codes": {
+              "200": 5000
+            },
+            "throughput_rps": 121.51930815373085,
+            "p50_ms": 358.7373339996702,
+            "p95_ms": 1523.368916000436,
+            "p99_ms": 2454.764166000132,
+            "mean_batch_size": 1.3089005235602094,
+            "model_busy_s": 22.0403682379756,
+            "model_idle_fraction": 0.46433394005354833,
+            "flush_full": 14.0,
+            "flush_deadline": 3806.0,
+            "deadline_share": 0.9963350785340314
+          },
+          {
+            "wall_s": 41.60008937500061,
+            "ok_count": 5000,
+            "status_codes": {
+              "200": 5000
+            },
+            "throughput_rps": 120.19204946719967,
+            "p50_ms": 361.1646669996844,
+            "p95_ms": 1599.1909160002251,
+            "p99_ms": 2530.9092500001498,
+            "mean_batch_size": 1.359064963305246,
+            "model_busy_s": 22.085371547023897,
+            "model_idle_fraction": 0.469102786103724,
+            "flush_full": 12.0,
+            "flush_deadline": 3667.0,
+            "deadline_share": 0.9967382440880674
+          }
+        ]
+      },
+      {
+        "max_batch_size": 16,
+        "max_wait_ms": 2,
+        "median": {
+          "throughput_rps": 126.66858815770723,
+          "p50_ms": 342.17016699949454,
+          "p95_ms": 1504.7965830008252,
+          "p99_ms": 2394.3430409999564,
+          "mean_batch_size": 1.475937407735459,
+          "model_idle_fraction": 0.47148433415788427,
+          "flush_deadline": 3367.0,
+          "flush_full": 12.0,
+          "deadline_share": 0.9963838664812239
+        },
+        "min": {
+          "throughput_rps": 106.98708946834485,
+          "p50_ms": 293.8802910002778,
+          "p95_ms": 1400.6071670000892,
+          "p99_ms": 2226.929583999663,
+          "mean_batch_size": 1.3908205841446453,
+          "model_idle_fraction": 0.43741645341451474,
+          "flush_deadline": 3182.0,
+          "flush_full": 7.0,
+          "deadline_share": 0.9935045763212282
+        },
+        "max": {
+          "throughput_rps": 137.78194175344348,
+          "p50_ms": 391.2145419999433,
+          "p95_ms": 1769.4225830000505,
+          "p99_ms": 2799.2264999993495,
+          "mean_batch_size": 1.5654351909830932,
+          "model_idle_fraction": 0.5388266582076506,
+          "flush_deadline": 3582.0,
+          "flush_full": 22.0,
+          "deadline_share": 0.9979645245710963
+        },
+        "runs": [
+          {
+            "wall_s": 37.642049041000064,
+            "ok_count": 5000,
+            "status_codes": {
+              "200": 5000
+            },
+            "throughput_rps": 132.83017602346658,
+            "p50_ms": 330.7934579997891,
+            "p95_ms": 1423.3682499998395,
+            "p99_ms": 2226.929583999663,
+            "mean_batch_size": 1.4539110206455366,
+            "model_busy_s": 20.452729688017826,
+            "model_idle_fraction": 0.45665206307604234,
+            "flush_full": 7.0,
+            "flush_deadline": 3432.0,
+            "deadline_share": 0.9979645245710963
+          },
+          {
+            "wall_s": 36.28922583300027,
+            "ok_count": 5000,
+            "status_codes": {
+              "200": 5000
+            },
+            "throughput_rps": 137.78194175344348,
+            "p50_ms": 293.8802910002778,
+            "p95_ms": 1400.6071670000892,
+            "p99_ms": 2281.615750000128,
+            "mean_batch_size": 1.5654351909830932,
+            "model_busy_s": 20.415721371970903,
+            "model_idle_fraction": 0.43741645341451474,
+            "flush_full": 12.0,
+            "flush_deadline": 3182.0,
+            "deadline_share": 0.9962429555416406
+          },
+          {
+            "wall_s": 39.47308541700022,
+            "ok_count": 5000,
+            "status_codes": {
+              "200": 5000
+            },
+            "throughput_rps": 126.66858815770723,
+            "p50_ms": 342.17016699949454,
+            "p95_ms": 1504.7965830008252,
+            "p99_ms": 2454.1691670001455,
+            "mean_batch_size": 1.4797277300976621,
+            "model_busy_s": 20.86214402200858,
+            "model_idle_fraction": 0.47148433415788427,
+            "flush_full": 12.0,
+            "flush_deadline": 3367.0,
+            "deadline_share": 0.9964486534477656
+          },
+          {
+            "wall_s": 43.24754204100009,
+            "ok_count": 5000,
+            "status_codes": {
+              "200": 5000
+            },
+            "throughput_rps": 115.61350689618004,
+            "p50_ms": 385.741665999376,
+            "p95_ms": 1553.475707999496,
+            "p99_ms": 2394.3430409999564,
+            "mean_batch_size": 1.3908205841446453,
+            "model_busy_s": 20.83502716199382,
+            "model_idle_fraction": 0.5182378887049457,
+            "flush_full": 13.0,
+            "flush_deadline": 3582.0,
+            "deadline_share": 0.9963838664812239
+          },
+          {
+            "wall_s": 46.7252639999997,
+            "ok_count": 4999,
+            "status_codes": {
+              "200": 4999,
+              "502": 1
+            },
+            "throughput_rps": 106.98708946834485,
+            "p50_ms": 391.2145419999433,
+            "p95_ms": 1769.4225830000505,
+            "p99_ms": 2799.2264999993495,
+            "mean_batch_size": 1.475937407735459,
+            "model_busy_s": 21.54844614500962,
+            "model_idle_fraction": 0.5388266582076506,
+            "flush_full": 22.0,
+            "flush_deadline": 3365.0,
+            "deadline_share": 0.9935045763212282
+          }
+        ]
+      },
+      {
+        "max_batch_size": 16,
+        "max_wait_ms": 5,
+        "median": {
+          "throughput_rps": 126.01493597911086,
+          "p50_ms": 322.6651249997303,
+          "p95_ms": 1521.7959169995083,
+          "p99_ms": 2360.2075419994435,
+          "mean_batch_size": 1.9083969465648856,
+          "model_idle_fraction": 0.48779658759703637,
+          "flush_deadline": 2607.0,
+          "flush_full": 15.0,
+          "deadline_share": 0.9947625698324022
+        },
+        "min": {
+          "throughput_rps": 110.37253286644166,
+          "p50_ms": 282.6190829996449,
+          "p95_ms": 1312.661584000125,
+          "p99_ms": 2285.8482920000824,
+          "mean_batch_size": 1.7123287671232876,
+          "model_idle_fraction": 0.4239958737758669,
+          "flush_deadline": 2484.0,
+          "flush_full": 13.0,
+          "deadline_share": 0.9837623762376237
+        },
+        "max": {
+          "throughput_rps": 145.65700162323054,
+          "p50_ms": 393.9935409998725,
+          "p95_ms": 1671.4310829993337,
+          "p99_ms": 2679.102834000332,
+          "mean_batch_size": 1.9968051118210863,
+          "model_idle_fraction": 0.5531477982422479,
+          "flush_deadline": 2903.0,
+          "flush_full": 41.0,
+          "deadline_share": 0.9950381679389313
+        },
+        "runs": [
+          {
+            "wall_s": 34.32722041700026,
+            "ok_count": 5000,
+            "status_codes": {
+              "200": 5000
+            },
+            "throughput_rps": 145.65700162323054,
+            "p50_ms": 282.6190829996449,
+            "p95_ms": 1312.661584000125,
+            "p99_ms": 2285.8482920000824,
+            "mean_batch_size": 1.9968051118210863,
+            "model_busy_s": 19.77262060199746,
+            "model_idle_fraction": 0.4239958737758669,
+            "flush_full": 13.0,
+            "flush_deadline": 2491.0,
+            "deadline_share": 0.9948083067092651
+          },
+          {
+            "wall_s": 38.31740387500031,
+            "ok_count": 5000,
+            "status_codes": {
+              "200": 5000
+            },
+            "throughput_rps": 130.48900745757948,
+            "p50_ms": 322.6651249997303,
+            "p95_ms": 1494.8443339999358,
+            "p99_ms": 2312.6295000001846,
+            "mean_batch_size": 1.9083969465648856,
+            "model_busy_s": 19.908479967001767,
+            "model_idle_fraction": 0.480432441823367,
+            "flush_full": 13.0,
+            "flush_deadline": 2607.0,
+            "deadline_share": 0.9950381679389313
+          },
+          {
+            "wall_s": 39.67783629099995,
+            "ok_count": 5000,
+            "status_codes": {
+              "200": 5000
+            },
+            "throughput_rps": 126.01493597911086,
+            "p50_ms": 312.40208400049596,
+            "p95_ms": 1521.7959169995083,
+            "p99_ms": 2442.331959000512,
+            "mean_batch_size": 1.9801980198019802,
+            "model_busy_s": 20.323123145016325,
+            "model_idle_fraction": 0.48779658759703637,
+            "flush_full": 41.0,
+            "flush_deadline": 2484.0,
+            "deadline_share": 0.9837623762376237
+          },
+          {
+            "wall_s": 45.30112583400023,
+            "ok_count": 5000,
+            "status_codes": {
+              "200": 5000
+            },
+            "throughput_rps": 110.37253286644166,
+            "p50_ms": 393.9935409998725,
+            "p95_ms": 1671.4310829993337,
+            "p99_ms": 2679.102834000332,
+            "mean_batch_size": 1.7123287671232876,
+            "model_busy_s": 20.242907821027984,
+            "model_idle_fraction": 0.5531477982422479,
+            "flush_full": 17.0,
+            "flush_deadline": 2903.0,
+            "deadline_share": 0.9941780821917808
+          },
+          {
+            "wall_s": 43.558560874999785,
+            "ok_count": 5000,
+            "status_codes": {
+              "200": 5000
+            },
+            "throughput_rps": 114.7879980320866,
+            "p50_ms": 384.6183329997075,
+            "p95_ms": 1602.7542090005227,
+            "p99_ms": 2360.2075419994435,
+            "mean_batch_size": 1.7458100558659218,
+            "model_busy_s": 20.551060560991573,
+            "model_idle_fraction": 0.5281969801535213,
+            "flush_full": 15.0,
+            "flush_deadline": 2849.0,
+            "deadline_share": 0.9947625698324022
+          }
+        ]
+      },
+      {
+        "max_batch_size": 16,
+        "max_wait_ms": 10,
+        "median": {
+          "throughput_rps": 116.81071972195232,
+          "p50_ms": 347.373042000072,
+          "p95_ms": 1676.0580830004983,
+          "p99_ms": 2701.828667000882,
+          "mean_batch_size": 2.493765586034913,
+          "model_idle_fraction": 0.5214546792671055,
+          "flush_deadline": 1975.0,
+          "flush_full": 24.0,
+          "deadline_share": 0.9880299251870324
+        },
+        "min": {
+          "throughput_rps": 113.20622826621276,
+          "p50_ms": 273.3475000004546,
+          "p95_ms": 1373.377958000674,
+          "p99_ms": 2356.778499999564,
+          "mean_batch_size": 2.442598925256473,
+          "model_idle_fraction": 0.43656672478208025,
+          "flush_deadline": 1729.0,
+          "flush_full": 12.0,
+          "deadline_share": 0.9810473815461347
+        },
+        "max": {
+          "throughput_rps": 143.88929278403785,
+          "p50_ms": 366.48958299974765,
+          "p95_ms": 1722.7754169998661,
+          "p99_ms": 2758.7073749996307,
+          "mean_batch_size": 2.8392958546280522,
+          "model_idle_fraction": 0.5718631638109415,
+          "flush_deadline": 2029.0,
+          "flush_full": 38.0,
+          "deadline_share": 0.9939607448414696
+        },
+        "runs": [
+          {
+            "wall_s": 44.15834779200031,
+            "ok_count": 4999,
+            "status_codes": {
+              "200": 4999,
+              "502": 1
+            },
+            "throughput_rps": 113.20622826621276,
+            "p50_ms": 347.373042000072,
+            "p95_ms": 1722.7754169998661,
+            "p99_ms": 2758.7073749996307,
+            "mean_batch_size": 2.4932668329177057,
+            "model_busy_s": 18.90581531500311,
+            "model_idle_fraction": 0.5718631638109415,
+            "flush_full": 38.0,
+            "flush_deadline": 1967.0,
+            "deadline_share": 0.9810473815461347
+          },
+          {
+            "wall_s": 34.74893720900036,
+            "ok_count": 5000,
+            "status_codes": {
+              "200": 5000
+            },
+            "throughput_rps": 143.88929278403785,
+            "p50_ms": 273.3475000004546,
+            "p95_ms": 1373.377958000674,
+            "p99_ms": 2356.778499999564,
+            "mean_batch_size": 2.8392958546280522,
+            "model_busy_s": 19.57870750200891,
+            "model_idle_fraction": 0.43656672478208025,
+            "flush_full": 32.0,
+            "flush_deadline": 1729.0,
+            "deadline_share": 0.9818285065303805
+          },
+          {
+            "wall_s": 39.94521491599971,
+            "ok_count": 5000,
+            "status_codes": {
+              "200": 5000
+            },
+            "throughput_rps": 125.17143819389723,
+            "p50_ms": 331.5305409996654,
+            "p95_ms": 1566.9792910002798,
+            "p99_ms": 2415.4651250000825,
+            "mean_batch_size": 2.5163563160543534,
+            "model_busy_s": 19.765300798013413,
+            "model_idle_fraction": 0.5051897745555353,
+            "flush_full": 12.0,
+            "flush_deadline": 1975.0,
+            "deadline_share": 0.9939607448414696
+          },
+          {
+            "wall_s": 43.84113658300066,
+            "ok_count": 5000,
+            "status_codes": {
+              "200": 5000
+            },
+            "throughput_rps": 114.04813811188332,
+            "p50_ms": 366.48958299974765,
+            "p95_ms": 1682.954625000093,
+            "p99_ms": 2714.762999999948,
+            "mean_batch_size": 2.442598925256473,
+            "model_busy_s": 19.593047710985047,
+            "model_idle_fraction": 0.5530898777249715,
+            "flush_full": 18.0,
+            "flush_deadline": 2029.0,
+            "deadline_share": 0.9912066438690766
+          },
+          {
+            "wall_s": 42.804290667000714,
+            "ok_count": 5000,
+            "status_codes": {
+              "200": 5000
+            },
+            "throughput_rps": 116.81071972195232,
+            "p50_ms": 349.5143749996714,
+            "p95_ms": 1676.0580830004983,
+            "p99_ms": 2701.828667000882,
+            "mean_batch_size": 2.493765586034913,
+            "model_busy_s": 20.483793005983898,
+            "model_idle_fraction": 0.5214546792671055,
+            "flush_full": 24.0,
+            "flush_deadline": 1981.0,
+            "deadline_share": 0.9880299251870324
+          }
+        ]
+      }
+    ],
+    "16": [
+      {
+        "max_batch_size": 1,
+        "max_wait_ms": 10,
+        "median": {
+          "throughput_rps": 191.73804625653554,
+          "p50_ms": 83.36174999931245,
+          "p95_ms": 85.56387499993434,
+          "p99_ms": 86.97187500001746,
+          "mean_batch_size": 1.0,
+          "model_idle_fraction": 0.003436695254802169,
+          "flush_deadline": 0.0,
+          "flush_full": 5000.0,
+          "deadline_share": 0.0
+        },
+        "min": {
+          "throughput_rps": 191.07253209247867,
+          "p50_ms": 83.26758299972425,
+          "p95_ms": 85.53287499944418,
+          "p99_ms": 86.70166699994297,
+          "mean_batch_size": 1.0,
+          "model_idle_fraction": 0.0034122105124428925,
+          "flush_deadline": 0.0,
+          "flush_full": 5000.0,
+          "deadline_share": 0.0
+        },
+        "max": {
+          "throughput_rps": 192.16795140983578,
+          "p50_ms": 83.71708300001046,
+          "p95_ms": 85.84229200005211,
+          "p99_ms": 88.74083299997437,
+          "mean_batch_size": 1.0,
+          "model_idle_fraction": 0.0034491160077708694,
+          "flush_deadline": 0.0,
+          "flush_full": 5000.0,
+          "deadline_share": 0.0
+        },
+        "runs": [
+          {
+            "wall_s": 26.16807316700033,
+            "ok_count": 5000,
+            "status_codes": {
+              "200": 5000
+            },
+            "throughput_rps": 191.07253209247867,
+            "p50_ms": 83.71708300001046,
+            "p95_ms": 85.84229200005211,
+            "p99_ms": 88.74083299997437,
+            "mean_batch_size": 1.0,
+            "model_busy_s": 26.07781644694751,
+            "model_idle_fraction": 0.0034491160077708694,
+            "flush_full": 5000.0,
+            "flush_deadline": 0.0,
+            "deadline_share": 0.0
+          },
+          {
+            "wall_s": 26.01890670800003,
+            "ok_count": 5000,
+            "status_codes": {
+              "200": 5000
+            },
+            "throughput_rps": 192.16795140983578,
+            "p50_ms": 83.26758299972425,
+            "p95_ms": 85.53287499944418,
+            "p99_ms": 86.70166699994297,
+            "mean_batch_size": 1.0,
+            "model_busy_s": 25.930124721008724,
+            "model_idle_fraction": 0.0034122105124428925,
+            "flush_full": 5000.0,
+            "flush_deadline": 0.0,
+            "deadline_share": 0.0
+          },
+          {
+            "wall_s": 26.077244957999937,
+            "ok_count": 5000,
+            "status_codes": {
+              "200": 5000
+            },
+            "throughput_rps": 191.73804625653554,
+            "p50_ms": 83.36174999931245,
+            "p95_ms": 85.56387499993434,
+            "p99_ms": 86.97187500001746,
+            "mean_batch_size": 1.0,
+            "model_busy_s": 25.987625413994465,
+            "model_idle_fraction": 0.003436695254802169,
+            "flush_full": 5000.0,
+            "flush_deadline": 0.0,
+            "deadline_share": 0.0
+          }
+        ]
+      },
+      {
+        "max_batch_size": 16,
+        "max_wait_ms": 0,
+        "median": {
+          "throughput_rps": 229.79752178424567,
+          "p50_ms": 69.28783400053362,
+          "p95_ms": 75.35079199988104,
+          "p99_ms": 80.18733300013992,
+          "mean_batch_size": 7.9113924050632916,
+          "model_idle_fraction": 0.0017339442059681742,
+          "flush_deadline": 632.0,
+          "flush_full": 0.0,
+          "deadline_share": 1.0
+        },
+        "min": {
+          "throughput_rps": 229.33446846410544,
+          "p50_ms": 69.18450000011944,
+          "p95_ms": 74.52354100041703,
+          "p99_ms": 79.0253750001284,
+          "mean_batch_size": 7.886435331230284,
+          "model_idle_fraction": 0.0017175389875282443,
+          "flush_deadline": 629.0,
+          "flush_full": 0.0,
+          "deadline_share": 1.0
+        },
+        "max": {
+          "throughput_rps": 230.12234048895374,
+          "p50_ms": 69.54662499992992,
+          "p95_ms": 75.77450000007957,
+          "p99_ms": 87.9762499998833,
+          "mean_batch_size": 7.94912559618442,
+          "model_idle_fraction": 0.001857428973477071,
+          "flush_deadline": 634.0,
+          "flush_full": 0.0,
+          "deadline_share": 1.0
+        },
+        "runs": [
+          {
+            "wall_s": 21.80221766699924,
+            "ok_count": 5000,
+            "status_codes": {
+              "200": 5000
+            },
+            "throughput_rps": 229.33446846410544,
+            "p50_ms": 69.54662499992992,
+            "p95_ms": 75.77450000007957,
+            "p99_ms": 80.18733300013992,
+            "mean_batch_size": 7.9113924050632916,
+            "model_busy_s": 21.76441383799829,
+            "model_idle_fraction": 0.0017339442059681742,
+            "flush_full": 0.0,
+            "flush_deadline": 632.0,
+            "deadline_share": 1.0
+          },
+          {
+            "wall_s": 21.727573208999274,
+            "ok_count": 5000,
+            "status_codes": {
+              "200": 5000
+            },
+            "throughput_rps": 230.12234048895374,
+            "p50_ms": 69.18450000011944,
+            "p95_ms": 75.35079199988104,
+            "p99_ms": 87.9762499998833,
+            "mean_batch_size": 7.886435331230284,
+            "model_busy_s": 21.687215784997534,
+            "model_idle_fraction": 0.001857428973477071,
+            "flush_full": 0.0,
+            "flush_deadline": 634.0,
+            "deadline_share": 1.0
+          },
+          {
+            "wall_s": 21.75828512499993,
+            "ok_count": 5000,
+            "status_codes": {
+              "200": 5000
+            },
+            "throughput_rps": 229.79752178424567,
+            "p50_ms": 69.28783400053362,
+            "p95_ms": 74.52354100041703,
+            "p99_ms": 79.0253750001284,
+            "mean_batch_size": 7.94912559618442,
+            "model_busy_s": 21.720914421995985,
+            "model_idle_fraction": 0.0017175389875282443,
+            "flush_full": 0.0,
+            "flush_deadline": 629.0,
+            "deadline_share": 1.0
+          }
+        ]
+      },
+      {
+        "max_batch_size": 16,
+        "max_wait_ms": 1,
+        "median": {
+          "throughput_rps": 229.64726696500574,
+          "p50_ms": 69.39133400010178,
+          "p95_ms": 76.36691599964252,
+          "p99_ms": 88.08437499919819,
+          "mean_batch_size": 7.849293563579278,
+          "model_idle_fraction": 0.0018078118078650451,
+          "flush_deadline": 637.0,
+          "flush_full": 0.0,
+          "deadline_share": 1.0
+        },
+        "min": {
+          "throughput_rps": 228.76851285964773,
+          "p50_ms": 69.3200829991838,
+          "p95_ms": 74.20391699997708,
+          "p99_ms": 81.16950000021461,
+          "mean_batch_size": 7.8125,
+          "model_idle_fraction": 0.0017958211132403923,
+          "flush_deadline": 628.0,
+          "flush_full": 0.0,
+          "deadline_share": 1.0
+        },
+        "max": {
+          "throughput_rps": 229.9617140191728,
+          "p50_ms": 69.65079100064031,
+          "p95_ms": 76.40649999939342,
+          "p99_ms": 95.52699999949255,
+          "mean_batch_size": 7.961783439490445,
+          "model_idle_fraction": 0.0019249045998743775,
+          "flush_deadline": 640.0,
+          "flush_full": 0.0,
+          "deadline_share": 1.0
+        },
+        "runs": [
+          {
+            "wall_s": 21.772521249999954,
+            "ok_count": 5000,
+            "status_codes": {
+              "200": 5000
+            },
+            "throughput_rps": 229.64726696500574,
+            "p50_ms": 69.39133400010178,
+            "p95_ms": 76.40649999939342,
+            "p99_ms": 95.52699999949255,
+            "mean_batch_size": 7.8125,
+            "model_busy_s": 21.73316062899721,
+            "model_idle_fraction": 0.0018078118078650451,
+            "flush_full": 0.0,
+            "flush_deadline": 640.0,
+            "deadline_share": 1.0
+          },
+          {
+            "wall_s": 21.742749750000257,
+            "ok_count": 5000,
+            "status_codes": {
+              "200": 5000
+            },
+            "throughput_rps": 229.9617140191728,
+            "p50_ms": 69.3200829991838,
+            "p95_ms": 74.20391699997708,
+            "p99_ms": 81.16950000021461,
+            "mean_batch_size": 7.961783439490445,
+            "model_busy_s": 21.700897030992564,
+            "model_idle_fraction": 0.0019249045998743775,
+            "flush_full": 0.0,
+            "flush_deadline": 628.0,
+            "deadline_share": 1.0
+          },
+          {
+            "wall_s": 21.856154666999828,
+            "ok_count": 5000,
+            "status_codes": {
+              "200": 5000
+            },
+            "throughput_rps": 228.76851285964773,
+            "p50_ms": 69.65079100064031,
+            "p95_ms": 76.36691599964252,
+            "p99_ms": 88.08437499919819,
+            "mean_batch_size": 7.849293563579278,
+            "model_busy_s": 21.81690492299458,
+            "model_idle_fraction": 0.0017958211132403923,
+            "flush_full": 0.0,
+            "flush_deadline": 637.0,
+            "deadline_share": 1.0
+          }
+        ]
+      },
+      {
+        "max_batch_size": 16,
+        "max_wait_ms": 2,
+        "median": {
+          "throughput_rps": 229.1070249407608,
+          "p50_ms": 69.47891600066214,
+          "p95_ms": 75.73212499937654,
+          "p99_ms": 89.3923330004327,
+          "mean_batch_size": 7.9239302694136295,
+          "model_idle_fraction": 0.0020108220916281727,
+          "flush_deadline": 631.0,
+          "flush_full": 0.0,
+          "deadline_share": 1.0
+        },
+        "min": {
+          "throughput_rps": 228.76321275202483,
+          "p50_ms": 69.41999999980908,
+          "p95_ms": 75.32054199964477,
+          "p99_ms": 83.45537500008504,
+          "mean_batch_size": 7.82472613458529,
+          "model_idle_fraction": 0.0019157581715064653,
+          "flush_deadline": 628.0,
+          "flush_full": 0.0,
+          "deadline_share": 1.0
+        },
+        "max": {
+          "throughput_rps": 229.54423573076892,
+          "p50_ms": 69.57749999946827,
+          "p95_ms": 76.31837499957328,
+          "p99_ms": 89.768792000541,
+          "mean_batch_size": 7.961783439490445,
+          "model_idle_fraction": 0.0021768694002375355,
+          "flush_deadline": 639.0,
+          "flush_full": 0.0,
+          "deadline_share": 1.0
+        },
+        "runs": [
+          {
+            "wall_s": 21.85666104200027,
+            "ok_count": 5000,
+            "status_codes": {
+              "200": 5000
+            },
+            "throughput_rps": 228.76321275202483,
+            "p50_ms": 69.57749999946827,
+            "p95_ms": 75.32054199964477,
+            "p99_ms": 89.768792000541,
+            "mean_batch_size": 7.9239302694136295,
+            "model_busy_s": 21.81478896500721,
+            "model_idle_fraction": 0.0019157581715064653,
+            "flush_full": 0.0,
+            "flush_deadline": 631.0,
+            "deadline_share": 1.0
+          },
+          {
+            "wall_s": 21.782293875000505,
+            "ok_count": 5000,
+            "status_codes": {
+              "200": 5000
+            },
+            "throughput_rps": 229.54423573076892,
+            "p50_ms": 69.41999999980908,
+            "p95_ms": 76.31837499957328,
+            "p99_ms": 89.3923330004327,
+            "mean_batch_size": 7.82472613458529,
+            "model_busy_s": 21.734876665997035,
+            "model_idle_fraction": 0.0021768694002375355,
+            "flush_full": 0.0,
+            "flush_deadline": 639.0,
+            "deadline_share": 1.0
+          },
+          {
+            "wall_s": 21.823861582999598,
+            "ok_count": 5000,
+            "status_codes": {
+              "200": 5000
+            },
+            "throughput_rps": 229.1070249407608,
+            "p50_ms": 69.47891600066214,
+            "p95_ms": 75.73212499937654,
+            "p99_ms": 83.45537500008504,
+            "mean_batch_size": 7.961783439490445,
+            "model_busy_s": 21.779977680003867,
+            "model_idle_fraction": 0.0020108220916281727,
+            "flush_full": 0.0,
+            "flush_deadline": 628.0,
+            "deadline_share": 1.0
+          }
+        ]
+      },
+      {
+        "max_batch_size": 16,
+        "max_wait_ms": 5,
+        "median": {
+          "throughput_rps": 229.6919222065447,
+          "p50_ms": 69.37187499988795,
+          "p95_ms": 75.74487500005489,
+          "p99_ms": 81.12625000012486,
+          "mean_batch_size": 7.9239302694136295,
+          "model_idle_fraction": 0.002093255344967626,
+          "flush_deadline": 631.0,
+          "flush_full": 0.0,
+          "deadline_share": 1.0
+        },
+        "min": {
+          "throughput_rps": 229.27125966507464,
+          "p50_ms": 69.36270900041563,
+          "p95_ms": 75.40625000001455,
+          "p99_ms": 80.33400000022084,
+          "mean_batch_size": 7.9239302694136295,
+          "model_idle_fraction": 0.0019660402479907413,
+          "flush_deadline": 627.0,
+          "flush_full": 0.0,
+          "deadline_share": 1.0
+        },
+        "max": {
+          "throughput_rps": 229.76910947114712,
+          "p50_ms": 69.57833300020866,
+          "p95_ms": 76.45070800026588,
+          "p99_ms": 84.46149999963382,
+          "mean_batch_size": 7.974481658692185,
+          "model_idle_fraction": 0.0025437860405533863,
+          "flush_deadline": 631.0,
+          "flush_full": 0.0,
+          "deadline_share": 1.0
+        },
+        "runs": [
+          {
+            "wall_s": 21.80822841600002,
+            "ok_count": 5000,
+            "status_codes": {
+              "200": 5000
+            },
+            "throughput_rps": 229.27125966507464,
+            "p50_ms": 69.57833300020866,
+            "p95_ms": 76.45070800026588,
+            "p99_ms": 81.12625000012486,
+            "mean_batch_size": 7.974481658692185,
+            "model_busy_s": 21.7527529489862,
+            "model_idle_fraction": 0.0025437860405533863,
+            "flush_full": 0.0,
+            "flush_deadline": 627.0,
+            "deadline_share": 1.0
+          },
+          {
+            "wall_s": 21.760975665999467,
+            "ok_count": 5000,
+            "status_codes": {
+              "200": 5000
+            },
+            "throughput_rps": 229.76910947114712,
+            "p50_ms": 69.36270900041563,
+            "p95_ms": 75.40625000001455,
+            "p99_ms": 80.33400000022084,
+            "mean_batch_size": 7.9239302694136295,
+            "model_busy_s": 21.718192712004566,
+            "model_idle_fraction": 0.0019660402479907413,
+            "flush_full": 0.0,
+            "flush_deadline": 631.0,
+            "deadline_share": 1.0
+          },
+          {
+            "wall_s": 21.76828837499943,
+            "ok_count": 5000,
+            "status_codes": {
+              "200": 5000
+            },
+            "throughput_rps": 229.6919222065447,
+            "p50_ms": 69.37187499988795,
+            "p95_ms": 75.74487500005489,
+            "p99_ms": 84.46149999963382,
+            "mean_batch_size": 7.9239302694136295,
+            "model_busy_s": 21.722721789007664,
+            "model_idle_fraction": 0.002093255344967626,
+            "flush_full": 0.0,
+            "flush_deadline": 631.0,
+            "deadline_share": 1.0
+          }
+        ]
+      },
+      {
+        "max_batch_size": 16,
+        "max_wait_ms": 10,
+        "median": {
+          "throughput_rps": 229.46724202939626,
+          "p50_ms": 69.44258399926184,
+          "p95_ms": 75.52058399960515,
+          "p99_ms": 80.90066699969611,
+          "mean_batch_size": 7.974481658692185,
+          "model_idle_fraction": 0.0028809017750790478,
+          "flush_deadline": 627.0,
+          "flush_full": 0.0,
+          "deadline_share": 1.0
+        },
+        "min": {
+          "throughput_rps": 228.85612122358387,
+          "p50_ms": 69.38679099948786,
+          "p95_ms": 75.01033399967127,
+          "p99_ms": 80.69062499998836,
+          "mean_batch_size": 7.94912559618442,
+          "model_idle_fraction": 0.002718058481732233,
+          "flush_deadline": 626.0,
+          "flush_full": 0.0,
+          "deadline_share": 1.0
+        },
+        "max": {
+          "throughput_rps": 229.90751001670935,
+          "p50_ms": 69.51350000053935,
+          "p95_ms": 75.61379200069496,
+          "p99_ms": 86.15508399998362,
+          "mean_batch_size": 7.987220447284345,
+          "model_idle_fraction": 0.0031042204430713483,
+          "flush_deadline": 629.0,
+          "flush_full": 0.0,
+          "deadline_share": 1.0
+        },
+        "runs": [
+          {
+            "wall_s": 21.789602541000022,
+            "ok_count": 5000,
+            "status_codes": {
+              "200": 5000
+            },
+            "throughput_rps": 229.46724202939626,
+            "p50_ms": 69.51350000053935,
+            "p95_ms": 75.61379200069496,
+            "p99_ms": 80.69062499998836,
+            "mean_batch_size": 7.974481658692185,
+            "model_busy_s": 21.730377126999883,
+            "model_idle_fraction": 0.002718058481732233,
+            "flush_full": 0.0,
+            "flush_deadline": 627.0,
+            "deadline_share": 1.0
+          },
+          {
+            "wall_s": 21.84778791699955,
+            "ok_count": 5000,
+            "status_codes": {
+              "200": 5000
+            },
+            "throughput_rps": 228.85612122358387,
+            "p50_ms": 69.44258399926184,
+            "p95_ms": 75.52058399960515,
+            "p99_ms": 86.15508399998362,
+            "mean_batch_size": 7.987220447284345,
+            "model_busy_s": 21.784846586007916,
+            "model_idle_fraction": 0.0028809017750790478,
+            "flush_full": 0.0,
+            "flush_deadline": 626.0,
+            "deadline_share": 1.0
+          },
+          {
+            "wall_s": 21.74787591600034,
+            "ok_count": 5000,
+            "status_codes": {
+              "200": 5000
+            },
+            "throughput_rps": 229.90751001670935,
+            "p50_ms": 69.38679099948786,
+            "p95_ms": 75.01033399967127,
+            "p99_ms": 80.90066699969611,
+            "mean_batch_size": 7.94912559618442,
+            "model_busy_s": 21.68036571498851,
+            "model_idle_fraction": 0.0031042204430713483,
+            "flush_full": 0.0,
+            "flush_deadline": 629.0,
+            "deadline_share": 1.0
+          }
+        ]
+      }
+    ],
+    "256": [
+      {
+        "max_batch_size": 1,
+        "max_wait_ms": 10,
+        "median": {
+          "throughput_rps": 135.62238957221714,
+          "p50_ms": 1250.3817919996436,
+          "p95_ms": 5516.628166999908,
+          "p99_ms": 7985.236666000674,
+          "mean_batch_size": 1.0,
+          "model_idle_fraction": 0.32408242173267876,
+          "flush_deadline": 0.0,
+          "flush_full": 5000.0,
+          "deadline_share": 0.0
+        },
+        "min": {
+          "throughput_rps": 127.30544903485395,
+          "p50_ms": 1231.0762919996705,
+          "p95_ms": 5331.458916999509,
+          "p99_ms": 7969.172375000198,
+          "mean_batch_size": 1.0,
+          "model_idle_fraction": 0.2956377183644162,
+          "flush_deadline": 0.0,
+          "flush_full": 5000.0,
+          "deadline_share": 0.0
+        },
+        "max": {
+          "throughput_rps": 138.75299655130192,
+          "p50_ms": 1383.431584000391,
+          "p95_ms": 5705.019916999845,
+          "p99_ms": 8192.24183299957,
+          "mean_batch_size": 1.0,
+          "model_idle_fraction": 0.32684630384576874,
+          "flush_deadline": 0.0,
+          "flush_full": 5000.0,
+          "deadline_share": 0.0
+        },
+        "runs": [
+          {
+            "wall_s": 36.86706904200037,
+            "ok_count": 5000,
+            "status_codes": {
+              "200": 5000
+            },
+            "throughput_rps": 135.62238957221714,
+            "p50_ms": 1250.3817919996436,
+            "p95_ms": 5516.628166999908,
+            "p99_ms": 7985.236666000674,
+            "mean_batch_size": 1.0,
+            "model_busy_s": 24.81720379199578,
+            "model_idle_fraction": 0.32684630384576874,
+            "flush_full": 5000.0,
+            "flush_deadline": 0.0,
+            "deadline_share": 0.0
+          },
+          {
+            "wall_s": 39.275616541999625,
+            "ok_count": 5000,
+            "status_codes": {
+              "200": 5000
+            },
+            "throughput_rps": 127.30544903485395,
+            "p50_ms": 1383.431584000391,
+            "p95_ms": 5705.019916999845,
+            "p99_ms": 8192.24183299957,
+            "mean_batch_size": 1.0,
+            "model_busy_s": 26.547079618024327,
+            "model_idle_fraction": 0.32408242173267876,
+            "flush_full": 5000.0,
+            "flush_deadline": 0.0,
+            "deadline_share": 0.0
+          },
+          {
+            "wall_s": 36.03525779100073,
+            "ok_count": 5000,
+            "status_codes": {
+              "200": 5000
+            },
+            "throughput_rps": 138.75299655130192,
+            "p50_ms": 1231.0762919996705,
+            "p95_ms": 5331.458916999509,
+            "p99_ms": 7969.172375000198,
+            "mean_batch_size": 1.0,
+            "model_busy_s": 25.38187639699572,
+            "model_idle_fraction": 0.2956377183644162,
+            "flush_full": 5000.0,
+            "flush_deadline": 0.0,
+            "deadline_share": 0.0
+          }
+        ]
+      },
+      {
+        "max_batch_size": 16,
+        "max_wait_ms": 0,
+        "median": {
+          "throughput_rps": 125.34195987058436,
+          "p50_ms": 1380.9569590002866,
+          "p95_ms": 5867.789041999458,
+          "p99_ms": 8618.144750000283,
+          "mean_batch_size": 1.3341339738457432,
+          "model_idle_fraction": 0.4239236213599461,
+          "flush_deadline": 3733.0,
+          "flush_full": 17.0,
+          "deadline_share": 0.9954787234042554
+        },
+        "min": {
+          "throughput_rps": 114.01508633853888,
+          "p50_ms": 1264.4277079998574,
+          "p95_ms": 5494.347083999855,
+          "p99_ms": 8412.522792000345,
+          "mean_batch_size": 1.3297872340425532,
+          "model_idle_fraction": 0.3342940251959138,
+          "flush_deadline": 3480.0,
+          "flush_full": 14.0,
+          "deadline_share": 0.9948542024013722
+        },
+        "max": {
+          "throughput_rps": 136.62688812136182,
+          "p50_ms": 1524.1536249995988,
+          "p95_ms": 6487.169915999402,
+          "p99_ms": 9938.559250000253,
+          "mean_batch_size": 1.429388221841052,
+          "model_idle_fraction": 0.4776478854798346,
+          "flush_deadline": 3743.0,
+          "flush_full": 18.0,
+          "deadline_share": 0.9962636776087537
+        },
+        "runs": [
+          {
+            "wall_s": 43.853845667000314,
+            "ok_count": 5000,
+            "status_codes": {
+              "200": 5000
+            },
+            "throughput_rps": 114.01508633853888,
+            "p50_ms": 1524.1536249995988,
+            "p95_ms": 6487.169915999402,
+            "p99_ms": 9938.559250000253,
+            "mean_batch_size": 1.3297872340425532,
+            "model_busy_s": 22.907149013998605,
+            "model_idle_fraction": 0.4776478854798346,
+            "flush_full": 17.0,
+            "flush_deadline": 3743.0,
+            "deadline_share": 0.9954787234042554
+          },
+          {
+            "wall_s": 39.882893208000496,
+            "ok_count": 4999,
+            "status_codes": {
+              "200": 4999,
+              "502": 1
+            },
+            "throughput_rps": 125.34195987058436,
+            "p50_ms": 1380.9569590002866,
+            "p95_ms": 5867.789041999458,
+            "p99_ms": 8618.144750000283,
+            "mean_batch_size": 1.3341339738457432,
+            "model_busy_s": 22.97559268895293,
+            "model_idle_fraction": 0.4239236213599461,
+            "flush_full": 14.0,
+            "flush_deadline": 3733.0,
+            "deadline_share": 0.9962636776087537
+          },
+          {
+            "wall_s": 36.5960175830005,
+            "ok_count": 5000,
+            "status_codes": {
+              "200": 5000
+            },
+            "throughput_rps": 136.62688812136182,
+            "p50_ms": 1264.4277079998574,
+            "p95_ms": 5494.347083999855,
+            "p99_ms": 8412.522792000345,
+            "mean_batch_size": 1.429388221841052,
+            "model_busy_s": 24.36218755903883,
+            "model_idle_fraction": 0.3342940251959138,
+            "flush_full": 18.0,
+            "flush_deadline": 3480.0,
+            "deadline_share": 0.9948542024013722
+          }
+        ]
+      },
+      {
+        "max_batch_size": 16,
+        "max_wait_ms": 1,
+        "median": {
+          "throughput_rps": 122.01938135105236,
+          "p50_ms": 1444.325999999819,
+          "p95_ms": 5813.925958999789,
+          "p99_ms": 9524.68987500015,
+          "mean_batch_size": 1.4970059880239521,
+          "model_idle_fraction": 0.4006447818097453,
+          "flush_deadline": 3320.0,
+          "flush_full": 17.0,
+          "deadline_share": 0.9950552646887726
+        },
+        "min": {
+          "throughput_rps": 115.40706527600427,
+          "p50_ms": 1236.682374999873,
+          "p95_ms": 5347.192375000304,
+          "p99_ms": 8460.997375000261,
+          "mean_batch_size": 1.4543339150668995,
+          "model_idle_fraction": 0.35018988853644895,
+          "flush_deadline": 3193.0,
+          "flush_full": 13.0,
+          "deadline_share": 0.9940119760479041
+        },
+        "max": {
+          "throughput_rps": 138.87981042755678,
+          "p50_ms": 1482.1284580002612,
+          "p95_ms": 6550.557832999402,
+          "p99_ms": 10083.648791000087,
+          "mean_batch_size": 1.5595757953836555,
+          "model_idle_fraction": 0.42264649327208614,
+          "flush_deadline": 3421.0,
+          "flush_full": 20.0,
+          "deadline_share": 0.9959451029320024
+        },
+        "runs": [
+          {
+            "wall_s": 36.00235329099996,
+            "ok_count": 5000,
+            "status_codes": {
+              "200": 5000
+            },
+            "throughput_rps": 138.87981042755678,
+            "p50_ms": 1236.682374999873,
+            "p95_ms": 5347.192375000304,
+            "p99_ms": 8460.997375000261,
+            "mean_batch_size": 1.5595757953836555,
+            "model_busy_s": 23.39469320497483,
+            "model_idle_fraction": 0.35018988853644895,
+            "flush_full": 13.0,
+            "flush_deadline": 3193.0,
+            "deadline_share": 0.9959451029320024
+          },
+          {
+            "wall_s": 43.32490379200044,
+            "ok_count": 5000,
+            "status_codes": {
+              "200": 5000
+            },
+            "throughput_rps": 115.40706527600427,
+            "p50_ms": 1482.1284580002612,
+            "p95_ms": 6550.557832999402,
+            "p99_ms": 10083.648791000087,
+            "mean_batch_size": 1.4970059880239521,
+            "model_busy_s": 25.013785132960948,
+            "model_idle_fraction": 0.42264649327208614,
+            "flush_full": 20.0,
+            "flush_deadline": 3320.0,
+            "deadline_share": 0.9940119760479041
+          },
+          {
+            "wall_s": 40.977096790999894,
+            "ok_count": 5000,
+            "status_codes": {
+              "200": 5000
+            },
+            "throughput_rps": 122.01938135105236,
+            "p50_ms": 1444.325999999819,
+            "p95_ms": 5813.925958999789,
+            "p99_ms": 9524.68987500015,
+            "mean_batch_size": 1.4543339150668995,
+            "model_busy_s": 24.559836787972927,
+            "model_idle_fraction": 0.4006447818097453,
+            "flush_full": 17.0,
+            "flush_deadline": 3421.0,
+            "deadline_share": 0.9950552646887726
+          }
+        ]
+      },
+      {
+        "max_batch_size": 16,
+        "max_wait_ms": 2,
+        "median": {
+          "throughput_rps": 123.00250416392178,
+          "p50_ms": 1371.3367079999443,
+          "p95_ms": 6015.770875000271,
+          "p99_ms": 9014.378582999598,
+          "mean_batch_size": 1.6030779095864058,
+          "model_idle_fraction": 0.428533165322899,
+          "flush_deadline": 3101.0,
+          "flush_full": 17.0,
+          "deadline_share": 0.9947188567878223
+        },
+        "min": {
+          "throughput_rps": 119.52239841724035,
+          "p50_ms": 1319.01466599993,
+          "p95_ms": 5532.84608299964,
+          "p99_ms": 8485.084791999725,
+          "mean_batch_size": 1.5532774153463809,
+          "model_idle_fraction": 0.3766035494405586,
+          "flush_deadline": 3048.0,
+          "flush_full": 15.0,
+          "deadline_share": 0.994228919525489
+        },
+        "max": {
+          "throughput_rps": 130.28785147325158,
+          "p50_ms": 1495.4088329996011,
+          "p95_ms": 6025.512875000459,
+          "p99_ms": 10015.692375000071,
+          "mean_batch_size": 1.632386549134835,
+          "model_idle_fraction": 0.44712141685651785,
+          "flush_deadline": 3202.0,
+          "flush_full": 18.0,
+          "deadline_share": 0.9951028403525954
+        },
+        "runs": [
+          {
+            "wall_s": 40.649578917000326,
+            "ok_count": 5000,
+            "status_codes": {
+              "200": 5000
+            },
+            "throughput_rps": 123.00250416392178,
+            "p50_ms": 1371.3367079999443,
+            "p95_ms": 6025.512875000459,
+            "p99_ms": 9014.378582999598,
+            "mean_batch_size": 1.6030779095864058,
+            "model_busy_s": 22.474281597010304,
+            "model_idle_fraction": 0.44712141685651785,
+            "flush_full": 18.0,
+            "flush_deadline": 3101.0,
+            "deadline_share": 0.994228919525489
+          },
+          {
+            "wall_s": 41.83316320799986,
+            "ok_count": 5000,
+            "status_codes": {
+              "200": 5000
+            },
+            "throughput_rps": 119.52239841724035,
+            "p50_ms": 1495.4088329996011,
+            "p95_ms": 6015.770875000271,
+            "p99_ms": 10015.692375000071,
+            "mean_batch_size": 1.5532774153463809,
+            "model_busy_s": 23.90626536300624,
+            "model_idle_fraction": 0.428533165322899,
+            "flush_full": 17.0,
+            "flush_deadline": 3202.0,
+            "deadline_share": 0.9947188567878223
+          },
+          {
+            "wall_s": 38.376563458999954,
+            "ok_count": 5000,
+            "status_codes": {
+              "200": 5000
+            },
+            "throughput_rps": 130.28785147325158,
+            "p50_ms": 1319.01466599993,
+            "p95_ms": 5532.84608299964,
+            "p99_ms": 8485.084791999725,
+            "mean_batch_size": 1.632386549134835,
+            "model_busy_s": 23.923813445009728,
+            "model_idle_fraction": 0.3766035494405586,
+            "flush_full": 15.0,
+            "flush_deadline": 3048.0,
+            "deadline_share": 0.9951028403525954
+          }
+        ]
+      },
+      {
+        "max_batch_size": 16,
+        "max_wait_ms": 5,
+        "median": {
+          "throughput_rps": 117.99492266460135,
+          "p50_ms": 1503.2369169994126,
+          "p95_ms": 6215.751374999854,
+          "p99_ms": 9185.224417000427,
+          "mean_batch_size": 1.8573551263001487,
+          "model_idle_fraction": 0.49236556371132756,
+          "flush_deadline": 2674.0,
+          "flush_full": 17.0,
+          "deadline_share": 0.9938870909744696
+        },
+        "min": {
+          "throughput_rps": 105.79158787211173,
+          "p50_ms": 1288.1856249996417,
+          "p95_ms": 5871.9054169996525,
+          "p99_ms": 8783.897332999913,
+          "mean_batch_size": 1.797195253505933,
+          "model_idle_fraction": 0.41533545662225857,
+          "flush_deadline": 2419.0,
+          "flush_full": 12.0,
+          "deadline_share": 0.9933135215453195
+        },
+        "max": {
+          "throughput_rps": 129.22850614140702,
+          "p50_ms": 1663.0225409999184,
+          "p95_ms": 7069.387958000334,
+          "p99_ms": 11054.709957999876,
+          "mean_batch_size": 2.0567667626491155,
+          "model_idle_fraction": 0.5163013255720126,
+          "flush_deadline": 2764.0,
+          "flush_full": 18.0,
+          "deadline_share": 0.9950637597696421
+        },
+        "runs": [
+          {
+            "wall_s": 42.37470466600007,
+            "ok_count": 5000,
+            "status_codes": {
+              "200": 5000
+            },
+            "throughput_rps": 117.99492266460135,
+            "p50_ms": 1503.2369169994126,
+            "p95_ms": 6215.751374999854,
+            "p99_ms": 8783.897332999913,
+            "mean_batch_size": 1.8573551263001487,
+            "model_busy_s": 21.510859316023925,
+            "model_idle_fraction": 0.49236556371132756,
+            "flush_full": 18.0,
+            "flush_deadline": 2674.0,
+            "deadline_share": 0.9933135215453195
+          },
+          {
+            "wall_s": 47.243831957999646,
+            "ok_count": 4998,
+            "status_codes": {
+              "200": 4998,
+              "ReadError": 1,
+              "502": 1
+            },
+            "throughput_rps": 105.79158787211173,
+            "p50_ms": 1663.0225409999184,
+            "p95_ms": 7069.387958000334,
+            "p99_ms": 11054.709957999876,
+            "mean_batch_size": 1.797195253505933,
+            "model_busy_s": 22.85177889298302,
+            "model_idle_fraction": 0.5163013255720126,
+            "flush_full": 17.0,
+            "flush_deadline": 2764.0,
+            "deadline_share": 0.9938870909744696
+          },
+          {
+            "wall_s": 38.69115375000001,
+            "ok_count": 5000,
+            "status_codes": {
+              "200": 5000
+            },
+            "throughput_rps": 129.22850614140702,
+            "p50_ms": 1288.1856249996417,
+            "p95_ms": 5871.9054169996525,
+            "p99_ms": 9185.224417000427,
+            "mean_batch_size": 2.0567667626491155,
+            "model_busy_s": 22.621345740001743,
+            "model_idle_fraction": 0.41533545662225857,
+            "flush_full": 12.0,
+            "flush_deadline": 2419.0,
+            "deadline_share": 0.9950637597696421
+          }
+        ]
+      },
+      {
+        "max_batch_size": 16,
+        "max_wait_ms": 10,
+        "median": {
+          "throughput_rps": 113.42011197638301,
+          "p50_ms": 1525.3839169999992,
+          "p95_ms": 6461.936417000288,
+          "p99_ms": 9906.568207999953,
+          "mean_batch_size": 2.5316455696202533,
+          "model_idle_fraction": 0.5215408010538304,
+          "flush_deadline": 1970.0,
+          "flush_full": 5.0,
+          "deadline_share": 0.9974683544303797
+        },
+        "min": {
+          "throughput_rps": 105.79280735755698,
+          "p50_ms": 1293.5029580003174,
+          "p95_ms": 5395.04883400059,
+          "p99_ms": 8800.232707999385,
+          "mean_batch_size": 2.483854942871336,
+          "model_idle_fraction": 0.41583885299069356,
+          "flush_deadline": 1800.0,
+          "flush_full": 1.0,
+          "deadline_share": 0.9910581222056631
+        },
+        "max": {
+          "throughput_rps": 134.50979219313461,
+          "p50_ms": 1646.0889999998471,
+          "p95_ms": 6867.607125000177,
+          "p99_ms": 11184.624749999784,
+          "mean_batch_size": 2.7756801776790674,
+          "model_idle_fraction": 0.5402094516045632,
+          "flush_deadline": 1995.0,
+          "flush_full": 18.0,
+          "deadline_share": 0.9994447529150472
+        },
+        "runs": [
+          {
+            "wall_s": 37.16458049999983,
+            "ok_count": 4999,
+            "status_codes": {
+              "200": 4999,
+              "502": 1
+            },
+            "throughput_rps": 134.50979219313461,
+            "p50_ms": 1293.5029580003174,
+            "p95_ms": 5395.04883400059,
+            "p99_ms": 8800.232707999385,
+            "mean_batch_size": 2.7756801776790674,
+            "model_busy_s": 21.710103972999605,
+            "model_idle_fraction": 0.41583885299069356,
+            "flush_full": 1.0,
+            "flush_deadline": 1800.0,
+            "deadline_share": 0.9994447529150472
+          },
+          {
+            "wall_s": 47.262192249999316,
+            "ok_count": 5000,
+            "status_codes": {
+              "200": 5000
+            },
+            "throughput_rps": 105.79280735755698,
+            "p50_ms": 1646.0889999998471,
+            "p95_ms": 6867.607125000177,
+            "p99_ms": 11184.624749999784,
+            "mean_batch_size": 2.483854942871336,
+            "model_busy_s": 21.730709292997744,
+            "model_idle_fraction": 0.5402094516045632,
+            "flush_full": 18.0,
+            "flush_deadline": 1995.0,
+            "deadline_share": 0.9910581222056631
+          },
+          {
+            "wall_s": 44.083892290999756,
+            "ok_count": 5000,
+            "status_codes": {
+              "200": 5000
+            },
+            "throughput_rps": 113.42011197638301,
+            "p50_ms": 1525.3839169999992,
+            "p95_ms": 6461.936417000288,
+            "p99_ms": 9906.568207999953,
+            "mean_batch_size": 2.5316455696202533,
+            "model_busy_s": 21.092343791980966,
+            "model_idle_fraction": 0.5215408010538304,
+            "flush_full": 5.0,
+            "flush_deadline": 1970.0,
+            "deadline_share": 0.9974683544303797
+          }
+        ]
+      }
+    ]
+  }
+}

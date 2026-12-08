@@ -123,15 +123,31 @@ def _terminate_all(procs: list[subprocess.Popen]) -> None:
                 p.kill()
 
 
-def _parse_batch_stats(metrics_text: str) -> tuple[float, float]:
-    total = 0.0
-    count = 0.0
+def _parse_worker_metrics(metrics_text: str) -> dict[str, float]:
+    stats = {
+        "batch_sum": 0.0,
+        "batch_count": 0.0,
+        "busy_s": 0.0,
+        "flush_full": 0.0,
+        "flush_deadline": 0.0,
+    }
     for line in metrics_text.splitlines():
         if line.startswith("inferflow_worker_batch_size_sum "):
-            total = float(line.split()[-1])
+            stats["batch_sum"] = float(line.split()[-1])
         elif line.startswith("inferflow_worker_batch_size_count "):
-            count = float(line.split()[-1])
-    return total, count
+            stats["batch_count"] = float(line.split()[-1])
+        elif line.startswith("inferflow_worker_model_busy_seconds_total "):
+            stats["busy_s"] = float(line.split()[-1])
+        elif line.startswith('inferflow_worker_batch_flushes_total{reason="full"} '):
+            stats["flush_full"] = float(line.split()[-1])
+        elif line.startswith('inferflow_worker_batch_flushes_total{reason="deadline"} '):
+            stats["flush_deadline"] = float(line.split()[-1])
+    return stats
+
+
+def _parse_batch_stats(metrics_text: str) -> tuple[float, float]:
+    s = _parse_worker_metrics(metrics_text)
+    return s["batch_sum"], s["batch_count"]
 
 
 async def _run_load(
@@ -194,6 +210,8 @@ def _run_single(
     num_workers: int,
     routing_keys: int = 0,
     ort_threads: int | None = None,
+    max_wait_ms: int = 10,
+    concurrency: int = CONCURRENCY,
 ) -> dict:
     r_client = sync_redis.from_url(redis_url)
     r_client.flushdb()
@@ -217,7 +235,7 @@ def _run_single(
                     "MODEL_BACKEND": "onnx-text",
                     "MODEL_PATH": "models/minilm",
                     "MAX_BATCH_SIZE": str(max_batch_size),
-                    "MAX_WAIT_MS": "10",
+                    "MAX_WAIT_MS": str(max_wait_ms),
                 }
             )
             if ort_threads is not None:
@@ -283,15 +301,24 @@ def _run_single(
             time.sleep(0.1)
 
         # Warm-up
-        asyncio.run(_run_load(f"{gw_url}/v1/infer", "dev-key", WARMUP_REQUESTS, CONCURRENCY, routing_keys))
+        asyncio.run(_run_load(f"{gw_url}/v1/infer", "dev-key", WARMUP_REQUESTS, concurrency, routing_keys))
 
-        before = [_parse_batch_stats(httpx.get(f"{u}/metrics", timeout=2.0).text) for u in worker_urls]
-        stats = asyncio.run(_run_load(f"{gw_url}/v1/infer", "dev-key", MEASURE_REQUESTS, CONCURRENCY, routing_keys))
-        after = [_parse_batch_stats(httpx.get(f"{u}/metrics", timeout=2.0).text) for u in worker_urls]
+        before = [_parse_worker_metrics(httpx.get(f"{u}/metrics", timeout=2.0).text) for u in worker_urls]
+        stats = asyncio.run(_run_load(f"{gw_url}/v1/infer", "dev-key", MEASURE_REQUESTS, concurrency, routing_keys))
+        after = [_parse_worker_metrics(httpx.get(f"{u}/metrics", timeout=2.0).text) for u in worker_urls]
 
-        total_items = sum(a[0] - b[0] for a, b in zip(after, before))
-        total_batches = sum(a[1] - b[1] for a, b in zip(after, before))
+        total_items = sum(a["batch_sum"] - b["batch_sum"] for a, b in zip(after, before))
+        total_batches = sum(a["batch_count"] - b["batch_count"] for a, b in zip(after, before))
+        total_busy_s = sum(a["busy_s"] - b["busy_s"] for a, b in zip(after, before))
+        total_full = sum(a["flush_full"] - b["flush_full"] for a, b in zip(after, before))
+        total_deadline = sum(a["flush_deadline"] - b["flush_deadline"] for a, b in zip(after, before))
+        wall_s = stats["wall_s"]
         stats["mean_batch_size"] = total_items / total_batches if total_batches > 0 else 0.0
+        stats["model_busy_s"] = total_busy_s
+        stats["model_idle_fraction"] = max(0.0, 1.0 - (total_busy_s / wall_s)) if wall_s > 0 else 0.0
+        stats["flush_full"] = total_full
+        stats["flush_deadline"] = total_deadline
+        stats["deadline_share"] = total_deadline / (total_deadline + total_full) if (total_deadline + total_full) > 0 else 0.0
         return stats
     finally:
         _terminate_all(procs)
@@ -436,10 +463,117 @@ def _run_matrix(
     return cells
 
 
+def _run_wait_sweep(redis_url: str, sys_info: dict) -> None:
+    configs = [
+        (1, 10),
+        (16, 0),
+        (16, 1),
+        (16, 2),
+        (16, 5),
+        (16, 10),
+    ]
+    sweep_plan = [(64, 5), (16, 3), (256, 3)]
+    results_by_conc: dict[str, list[dict]] = {}
+
+    for conc, reps in sweep_plan:
+        runs_by_cfg: dict[tuple[int, int], list[dict]] = {cfg: [] for cfg in configs}
+        for rep in range(1, reps + 1):
+            shift = (rep - 1) % len(configs)
+            order = configs[shift:] + configs[:shift]
+            for max_bs, wait_ms in order:
+                print(
+                    f"[wait_sweep c={conc}] Running MAX_BATCH_SIZE={max_bs}, MAX_WAIT_MS={wait_ms} "
+                    f"(rep {rep}/{reps})...",
+                    flush=True,
+                )
+                res = _run_single(
+                    redis_url,
+                    max_batch_size=max_bs,
+                    num_workers=1,
+                    routing_keys=64,
+                    ort_threads=6,
+                    max_wait_ms=wait_ms,
+                    concurrency=conc,
+                )
+                print(
+                    f"  -> {res['throughput_rps']:.1f} req/s | p50={res['p50_ms']:.1f}ms "
+                    f"p99={res['p99_ms']:.1f}ms | batch={res['mean_batch_size']:.2f} | "
+                    f"idle={res['model_idle_fraction']:.3f} | "
+                    f"flushes(d/f)={int(res['flush_deadline'])}/{int(res['flush_full'])}",
+                    flush=True,
+                )
+                runs_by_cfg[(max_bs, wait_ms)].append(res)
+
+        metrics_keys = [
+            "throughput_rps",
+            "p50_ms",
+            "p95_ms",
+            "p99_ms",
+            "mean_batch_size",
+            "model_idle_fraction",
+            "flush_deadline",
+            "flush_full",
+            "deadline_share",
+        ]
+        cells = []
+        for max_bs, wait_ms in configs:
+            runs = runs_by_cfg[(max_bs, wait_ms)]
+            cells.append(
+                {
+                    "max_batch_size": max_bs,
+                    "max_wait_ms": wait_ms,
+                    "median": {k: statistics.median(r[k] for r in runs) for k in metrics_keys},
+                    "min": {k: min(r[k] for r in runs) for k in metrics_keys},
+                    "max": {k: max(r[k] for r in runs) for k in metrics_keys},
+                    "runs": runs,
+                }
+            )
+        results_by_conc[str(conc)] = cells
+
+    out_dir = Path("results")
+    out_dir.mkdir(parents=True, exist_ok=True)
+    payload = {"system": sys_info, "concurrency_sweeps": results_by_conc}
+    (out_dir / "wait_sweep.json").write_text(json.dumps(payload, indent=2) + "\n")
+
+    lines = [
+        "# `MAX_WAIT_MS` Sweep (`W=1`, `ORT_INTRA_OP_THREADS=6`, `64` `routing_key`s)",
+        "",
+        f"- **CPU:** {sys_info['cpu_model']} ({sys_info['cpu_cores']} cores)",
+        f"- **OS:** {sys_info['os']}",
+        f"- **Python:** {sys_info['python_version']}",
+        f"- **Workload:** {MEASURE_REQUESTS:,} requests after {WARMUP_REQUESTS:,} warm-up (interleaved)",
+        "",
+    ]
+    for conc, reps in sweep_plan:
+        lines += [
+            f"## Concurrency {conc} (Median of {reps} Interleaved Runs)",
+            "",
+            "| `MAX_BATCH_SIZE` | `MAX_WAIT_MS` | Throughput (req/s) `[min–max]` | p50 (ms) | p95 (ms) | p99 (ms) | Mean Batch | Idle Frac | Deadline:Full (Ratio) |",
+            "|---:|---:|---:|---:|---:|---:|---:|---:|---:|",
+        ]
+        for c in results_by_conc[str(conc)]:
+            m, mn, mx = c["median"], c["min"], c["max"]
+            d_cnt, f_cnt = int(m["flush_deadline"]), int(m["flush_full"])
+            ratio = f"{d_cnt / f_cnt:.2f}" if f_cnt > 0 else "inf"
+            lines.append(
+                f"| {c['max_batch_size']} | {c['max_wait_ms']} | "
+                f"{m['throughput_rps']:.1f} [{mn['throughput_rps']:.1f}–{mx['throughput_rps']:.1f}] | "
+                f"{m['p50_ms']:.1f} | {m['p95_ms']:.1f} | {m['p99_ms']:.1f} | "
+                f"{m['mean_batch_size']:.2f} | {m['model_idle_fraction']:.3f} | "
+                f"{d_cnt}:{f_cnt} ({ratio}) |"
+            )
+        lines.append("")
+
+    md = "\n".join(lines)
+    (out_dir / "wait_sweep.md").write_text(md)
+    print("\n" + md, flush=True)
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--pinned-only", action="store_true", help="Only run thread-pinned 64-key matrix and merge into results")
     parser.add_argument("--replace-w3", action="store_true", help="Run only W=3/threads=2 and replace W=4 in pinned_64_keys")
+    parser.add_argument("--wait-sweep", action="store_true", help="Run MAX_WAIT_MS sweep at concurrency 64, 16, and 256")
     parser.add_argument("--cores-for-workers", type=int, default=6)
     args = parser.parse_args()
 
@@ -448,6 +582,11 @@ def main() -> None:
     out_dir = Path("results")
     out_dir.mkdir(parents=True, exist_ok=True)
     json_path = out_dir / "benchmarks.json"
+
+    if args.wait_sweep:
+        with managed_redis() as redis_url:
+            _run_wait_sweep(redis_url, sys_info)
+        return
 
     variants: dict[str, list[dict]] = {}
     if (args.pinned_only or args.replace_w3) and json_path.is_file():

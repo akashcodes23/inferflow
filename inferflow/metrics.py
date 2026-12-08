@@ -18,4 +18,6 @@ WORKER_BATCH_SIZE = Histogram("inferflow_worker_batch_size", "Items per executed
 WORKER_QUEUE_DEPTH = Gauge("inferflow_worker_queue_depth", "Items waiting to be batched")
 WORKER_QUEUE_WAIT = Histogram("inferflow_worker_queue_wait_seconds", "Time an item waits before its batch runs", buckets=_LAT)
 WORKER_INFERENCE_LATENCY = Histogram("inferflow_worker_inference_seconds", "Model time per batch", buckets=_LAT)
+WORKER_MODEL_BUSY_SECONDS = Counter("inferflow_worker_model_busy_seconds_total", "Cumulative model inference seconds")
+WORKER_BATCH_FLUSHES = Counter("inferflow_worker_batch_flushes_total", "Batches flushed by reason", ["reason"])
 WORKER_INFERENCE_ERRORS = Counter("inferflow_worker_inference_errors_total", "Batches that raised")

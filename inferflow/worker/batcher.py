@@ -62,6 +62,9 @@ class DynamicBatcher:
     async def _collect(self) -> list[_Item]:
         first = await self._queue.get()
         batch = [first]
+        # Drain items already queued while the previous batch ran before checking max_wait_ms
+        while len(batch) < self.max_batch_size and not self._queue.empty():
+            batch.append(self._queue.get_nowait())
         deadline = first.enqueued_at + self.max_wait_s
         while len(batch) < self.max_batch_size:
             remaining = deadline - time.perf_counter()
@@ -82,6 +85,7 @@ class DynamicBatcher:
             for item in batch:
                 metrics.WORKER_QUEUE_WAIT.observe(started - item.enqueued_at)
             metrics.WORKER_BATCH_SIZE.observe(len(batch))
+            metrics.WORKER_BATCH_FLUSHES.labels("full" if len(batch) >= self.max_batch_size else "deadline").inc()
             try:
                 # model code is CPU-bound/blocking: keep the event loop free
                 outputs = await loop.run_in_executor(None, self.model.predict, [i.payload for i in batch])
@@ -96,4 +100,6 @@ class DynamicBatcher:
                     if not item.future.done():
                         item.future.set_exception(exc)
             finally:
-                metrics.WORKER_INFERENCE_LATENCY.observe(time.perf_counter() - started)
+                elapsed = time.perf_counter() - started
+                metrics.WORKER_INFERENCE_LATENCY.observe(elapsed)
+                metrics.WORKER_MODEL_BUSY_SECONDS.inc(elapsed)
