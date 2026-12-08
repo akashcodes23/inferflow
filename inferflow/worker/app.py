@@ -33,7 +33,12 @@ def create_app(config: WorkerConfig | None = None, redis_client: aioredis.Redis 
         app.state.batcher = batcher
         app.state.model_name = mdl.name
 
-        redis = redis_client or aioredis.from_url(cfg.redis_url, decode_responses=True)
+        redis = redis_client or aioredis.from_url(
+            cfg.redis_url,
+            decode_responses=True,
+            socket_connect_timeout=5.0,
+            socket_timeout=5.0,
+        )
         registry = WorkerRegistry(redis)
         stop = asyncio.Event()
 
