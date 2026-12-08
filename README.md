@@ -33,7 +33,7 @@ A small, production-shaped **ML/LLM inference serving platform**: an authenticat
 # 1. tests (spawns a local Redis if REDIS_URL is not set and redis is installed)
 pip install -r requirements-dev.txt && pytest -v
 
-# 2. export the MiniLM ONNX model and start the stack (redis + 2 onnx-text workers + gateway + prometheus)
+# 2. export the MiniLM ONNX model (model files are not committed) and start the stack (redis + 2 onnx-text workers + gateway + prometheus)
 python scripts/export_model.py
 docker compose up --build
 curl -s -X POST localhost:8000/v1/infer -H 'X-API-Key: dev-key' -H 'content-type: application/json' \
