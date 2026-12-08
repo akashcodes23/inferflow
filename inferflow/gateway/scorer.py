@@ -71,6 +71,7 @@ class HalluciSenseScorer:
         if self._owns_client:
             await self._client.aclose()
 
+    # TODO: verify _build_payload and _extract_score against a real HalluciSense deployment
     @staticmethod
     def _build_payload(prompt: str, response: str) -> dict:
         return {"prompt": prompt, "response": response}

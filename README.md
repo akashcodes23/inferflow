@@ -87,7 +87,13 @@ Worker: `REDIS_URL`, `WORKER_ID`, `ADVERTISE_URL`, `MODEL_BACKEND`, `MODEL_PATH`
 
 ## HalluciSense integration
 
-`inferflow/gateway/scorer.py` sends `{"prompt", "response"}` to `HALLUCISENSE_URL + HALLUCISENSE_PATH` and reads `h_score` from the reply. Adjust `_build_payload` and `_extract_score` to match your deployment's actual contract. `scripts/mock_hallucisense.py` is a fixed-score stand-in for local demos.
+### HalluciSense contract: UNVERIFIED
+
+The HTTP adapter in `inferflow/gateway/scorer.py` assumes:
+- **Request JSON:** `{"prompt": "<str>", "response": "<str>"}` (`_build_payload`)
+- **Response JSON:** `{"h_score": <float>}` (also checks `"hScore"` and `"score"`; `_extract_score`)
+
+Edit `_build_payload` and `_extract_score` in [inferflow/gateway/scorer.py](inferflow/gateway/scorer.py) once verified against a live HalluciSense deployment. `scripts/mock_hallucisense.py` is a fixed-score stand-in for local demos.
 
 ## Findings
 

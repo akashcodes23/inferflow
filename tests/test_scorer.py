@@ -1,4 +1,5 @@
 import httpx
+import pytest
 
 from inferflow.gateway.scorer import HalluciSenseScorer
 
@@ -48,3 +49,12 @@ async def test_breaker_recovers_after_cooldown():
     await s.score("p", "r")
     state["fail"] = False
     assert (await s.score("p", "r")).status == "ok"
+
+
+async def test_missing_score_field_fails_loudly():
+    with pytest.raises(KeyError, match="no score field"):
+        HalluciSenseScorer._extract_score({"unexpected": 0.9})
+
+    s = make(lambda req: httpx.Response(200, json={"unexpected": 0.9}))
+    r = await s.score("p", "r")
+    assert r.status == "unavailable" and r.h_score is None and r.detail == "KeyError"
