@@ -123,10 +123,15 @@ def create_app(config: GatewayConfig | None = None, redis_client: aioredis.Redis
 
             upstream = None
             last_reason = "unknown"
+            worker_headers = {"X-Worker-Token": cfg.worker_auth_token} if cfg.worker_auth_token else None
             for worker_id, url in candidates:  # primary, then one failover
                 in_flight[worker_id] = in_flight.get(worker_id, 0) + 1
                 try:
-                    r = await request.app.state.http.post(f"{url}/infer", json={"input": req.input})
+                    r = await request.app.state.http.post(
+                        f"{url}/infer",
+                        json={"input": req.input},
+                        headers=worker_headers,
+                    )
                     if r.status_code == 503:
                         last_reason = "overloaded"
                         metrics.GATEWAY_UPSTREAM_ERRORS.labels(last_reason).inc()

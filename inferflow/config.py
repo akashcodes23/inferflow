@@ -74,6 +74,7 @@ class GatewayConfig:
     upstream_timeout_s: float = field(default_factory=lambda: _env_float("UPSTREAM_TIMEOUT_S", 10.0))
     virtual_nodes: int = field(default_factory=lambda: _env_int("VIRTUAL_NODES", 100))
     registry_refresh_s: float = field(default_factory=lambda: _env_float("REGISTRY_REFRESH_S", 1.0))
+    worker_auth_token: str = field(default_factory=lambda: os.getenv("WORKER_AUTH_TOKEN", ""))
     # HalluciSense reliability scoring (optional)
     hallucisense_url: str = field(default_factory=lambda: os.getenv("HALLUCISENSE_URL", ""))
     hallucisense_path: str = field(default_factory=lambda: os.getenv("HALLUCISENSE_PATH", "/api/score"))
@@ -100,6 +101,7 @@ class WorkerConfig:
     max_queue_size: int = field(default_factory=lambda: _env_int("MAX_QUEUE_SIZE", 1000))
     heartbeat_interval_s: float = field(default_factory=lambda: _env_float("HEARTBEAT_INTERVAL_S", 3.0))
     heartbeat_ttl_s: int = field(default_factory=lambda: _env_int("HEARTBEAT_TTL_S", 10))
+    worker_auth_token: str = field(default_factory=lambda: os.getenv("WORKER_AUTH_TOKEN", ""))
 
     def __post_init__(self) -> None:
         object.__setattr__(self, "redis_url", validate_redis_url(self.redis_url))

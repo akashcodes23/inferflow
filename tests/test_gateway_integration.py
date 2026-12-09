@@ -31,20 +31,22 @@ class HostRouter(httpx.AsyncBaseTransport):
 
 
 @contextlib.asynccontextmanager
-async def stack(redis, redis_url, *, workers=("w1",), backend="hash-embed", rate=1000, scorer_handler=None, dead=()):
+async def stack(redis, redis_url, *, workers=("w1",), backend="hash-embed", rate=1000, scorer_handler=None, dead=(), worker_token=""):
     transport = HostRouter()
     apps = []
     async with contextlib.AsyncExitStack() as es:
         for wid in workers:
             wcfg = WorkerConfig(redis_url=redis_url, worker_id=wid, advertise_url=f"http://{wid}",
-                                model_backend=backend, max_wait_ms=5, heartbeat_interval_s=0.2)
+                                model_backend=backend, max_wait_ms=5, heartbeat_interval_s=0.2,
+                                worker_auth_token=worker_token)
             app = create_worker(wcfg, redis_client=redis)
             await es.enter_async_context(app.router.lifespan_context(app))
             if wid not in dead:
                 transport.add(wid, app)
             apps.append(app)
         gcfg = GatewayConfig(redis_url=redis_url, api_keys={"k1": "alice"}, rate_limit=rate, rate_window_s=60,
-                             hallucisense_url="http://hs" if scorer_handler else "")
+                             hallucisense_url="http://hs" if scorer_handler else "",
+                             worker_auth_token=worker_token)
         gw_http = httpx.AsyncClient(transport=transport)
         scorer = None
         if scorer_handler:
@@ -175,3 +177,35 @@ async def test_registry_is_cached_not_scanned_per_request(redis, redis_url):
         finally:
             WorkerRegistry.live_workers = original
         assert calls["n"] <= 3  # ~1/s refresh, not 30
+
+
+async def test_worker_auth_token_enforced_when_set_and_open_when_unset(redis, redis_url, caplog):
+    wcfg = WorkerConfig(redis_url=redis_url, worker_id="w-auth", advertise_url="http://w-auth",
+                        worker_auth_token="secret-tok", max_wait_ms=5)
+    wapp = create_worker(wcfg, redis_client=redis)
+    async with wapp.router.lifespan_context(wapp):
+        async with httpx.AsyncClient(transport=httpx.ASGITransport(app=wapp), base_url="http://w") as wc:
+            assert (await wc.get("/healthz")).status_code == 200
+            assert (await wc.post("/infer", json={"input": "hi"})).status_code == 401
+            assert (await wc.post("/infer", json={"input": "hi"}, headers={"X-Worker-Token": "wrong"})).status_code == 401
+            assert (await wc.get("/metrics")).status_code == 401
+            assert (await wc.get("/metrics", headers={"X-Worker-Token": "wrong"})).status_code == 401
+            assert (await wc.post("/infer", json={"input": "hi"}, headers={"X-Worker-Token": "secret-tok"})).status_code == 200
+            assert (await wc.get("/metrics", headers={"X-Worker-Token": "secret-tok"})).status_code == 200
+
+    # Unset token logs a warning and allows unauthenticated local access
+    wcfg_open = WorkerConfig(redis_url=redis_url, worker_id="w-open", advertise_url="http://w-open",
+                             worker_auth_token="", max_wait_ms=5)
+    wapp_open = create_worker(wcfg_open, redis_client=redis)
+    with caplog.at_level("WARNING", logger="inferflow.worker"):
+        async with wapp_open.router.lifespan_context(wapp_open):
+            assert any("WORKER_AUTH_TOKEN is unset" in r.message for r in caplog.records)
+            async with httpx.AsyncClient(transport=httpx.ASGITransport(app=wapp_open), base_url="http://w") as wc:
+                assert (await wc.post("/infer", json={"input": "hi"})).status_code == 200
+                assert (await wc.get("/metrics")).status_code == 200
+
+
+async def test_gateway_sends_worker_auth_token(redis, redis_url):
+    async with stack(redis, redis_url, worker_token="gw-worker-secret") as (c, _):
+        r = await c.post("/v1/infer", json={"input": "hello"}, headers=KEY)
+        assert r.status_code == 200

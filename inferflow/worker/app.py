@@ -3,10 +3,11 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import hmac
 import logging
 
 import redis.asyncio as aioredis
-from fastapi import FastAPI, HTTPException, Response
+from fastapi import Depends, FastAPI, Header, HTTPException, Response
 from prometheus_client import CONTENT_TYPE_LATEST, generate_latest
 from pydantic import BaseModel, Field
 
@@ -27,6 +28,9 @@ def create_app(config: WorkerConfig | None = None, redis_client: aioredis.Redis 
 
     @contextlib.asynccontextmanager
     async def lifespan(app: FastAPI):
+        if not cfg.worker_auth_token:
+            log.warning("WORKER_AUTH_TOKEN is unset; /infer and /metrics are unauthenticated")
+
         mdl = model or load_model(cfg.model_backend, cfg.model_path)
         batcher = DynamicBatcher(mdl, cfg.max_batch_size, cfg.max_wait_ms, cfg.max_queue_size)
         await batcher.start()
@@ -68,8 +72,15 @@ def create_app(config: WorkerConfig | None = None, redis_client: aioredis.Redis 
 
     app = FastAPI(title="InferFlow Worker", lifespan=lifespan)
 
+    async def require_worker_token(x_worker_token: str | None = Header(default=None)) -> None:
+        if not cfg.worker_auth_token:
+            return
+        if x_worker_token and hmac.compare_digest(x_worker_token, cfg.worker_auth_token):
+            return
+        raise HTTPException(status_code=401, detail="invalid or missing worker token")
+
     @app.post("/infer")
-    async def infer(req: InferRequest) -> dict:
+    async def infer(req: InferRequest, _: None = Depends(require_worker_token)) -> dict:
         try:
             result = await app.state.batcher.submit(req.input)
         except QueueFull:
@@ -83,7 +94,7 @@ def create_app(config: WorkerConfig | None = None, redis_client: aioredis.Redis 
         return {"status": "ok", "worker_id": cfg.worker_id}
 
     @app.get("/metrics")
-    async def metrics_endpoint() -> Response:
+    async def metrics_endpoint(_: None = Depends(require_worker_token)) -> Response:
         return Response(generate_latest(), media_type=CONTENT_TYPE_LATEST)
 
     return app

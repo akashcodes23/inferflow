@@ -81,9 +81,27 @@ Worker dependencies (`onnxruntime`, `tokenizers`, `numpy`) live in `requirements
 
 ## Configuration
 
-Gateway: `REDIS_URL`, `API_KEYS` (`key:name,...`), `RATE_LIMIT`, `RATE_WINDOW_S`, `UPSTREAM_TIMEOUT_S`, `VIRTUAL_NODES`, `REGISTRY_REFRESH_S`, `HALLUCISENSE_URL`, `HALLUCISENSE_PATH`, `HALLUCISENSE_API_KEY`, `SCORER_TIMEOUT_S`, `SCORER_BREAKER_THRESHOLD`, `SCORER_BREAKER_COOLDOWN_S`.
+Gateway: `REDIS_URL`, `API_KEYS` (`key:name,...`), `WORKER_AUTH_TOKEN`, `RATE_LIMIT`, `RATE_WINDOW_S`, `UPSTREAM_TIMEOUT_S`, `VIRTUAL_NODES`, `REGISTRY_REFRESH_S`, `HALLUCISENSE_URL`, `HALLUCISENSE_PATH`, `HALLUCISENSE_API_KEY`, `SCORER_TIMEOUT_S`, `SCORER_BREAKER_THRESHOLD`, `SCORER_BREAKER_COOLDOWN_S`.
 
-Worker: `REDIS_URL`, `WORKER_ID`, `ADVERTISE_URL`, `MODEL_BACKEND`, `MODEL_PATH`, `ORT_INTRA_OP_THREADS`, `MAX_BATCH_SIZE`, `MAX_WAIT_MS`, `MAX_QUEUE_SIZE`, `HEARTBEAT_INTERVAL_S`, `HEARTBEAT_TTL_S`.
+Worker: `REDIS_URL`, `WORKER_ID`, `ADVERTISE_URL`, `WORKER_AUTH_TOKEN`, `MODEL_BACKEND`, `MODEL_PATH`, `ORT_INTRA_OP_THREADS`, `MAX_BATCH_SIZE`, `MAX_WAIT_MS`, `MAX_QUEUE_SIZE`, `HEARTBEAT_INTERVAL_S`, `HEARTBEAT_TTL_S`.
+
+## Deployment
+
+Production topology splits stateless API routing from long-lived inference workers:
+- **Gateway (Vercel):** FastAPI app via `api/index.py` (`inferflow.gateway.app:app`).
+- **State / Registry (Upstash Redis):** TLS Redis (`rediss://...`) shared by gateway and workers for sliding-window rate limiting and worker heartbeat discovery.
+- **Workers (Railway / Docker):** Long-running container(s) built from `Dockerfile` (`INSTALL_WORKER_DEPS=true` when using `onnx-text`).
+
+Required environment variables (names only):
+- **Gateway (Vercel):** `REDIS_URL`, `API_KEYS`, `WORKER_AUTH_TOKEN`
+- **Worker (Railway):** `SERVICE`, `REDIS_URL`, `ADVERTISE_URL`, `WORKER_ID`, `WORKER_AUTH_TOKEN`, `MODEL_BACKEND` (plus `MODEL_PATH`, `ORT_INTRA_OP_THREADS`, `MAX_BATCH_SIZE`, `MAX_WAIT_MS` as needed)
+
+**Worker authentication (`WORKER_AUTH_TOKEN`):** When set, the gateway sends `X-Worker-Token` on every worker `/infer` call and the worker enforces it (constant-time `hmac.compare_digest`) on `POST /infer` and `GET /metrics` while keeping `GET /healthz` open. If unset (e.g. local dev, `docker-compose.yml`, or `k8s/` with Prometheus scraping), the worker logs a startup warning and allows unauthenticated access.
+
+**Live deployment notes:**
+- The live demo runs the `hash-embed` backend unless stated otherwise.
+- The benchmark tables in `## Findings` were measured on a local long-running setup (Apple M4, loopback), not the live deployment.
+- On serverless (Vercel), the gateway's in-process state (registry cache, in-flight counts, circuit breaker) is per-instance, so power-of-two-choices routing is effectively random there.
 
 ## HalluciSense integration
 
