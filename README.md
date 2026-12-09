@@ -90,11 +90,11 @@ Worker: `REDIS_URL`, `WORKER_ID`, `ADVERTISE_URL`, `WORKER_AUTH_TOKEN`, `MODEL_B
 Production topology splits stateless API routing from long-lived inference workers:
 - **Gateway (Vercel):** FastAPI app via `api/index.py` (`inferflow.gateway.app:app`).
 - **State / Registry (Upstash Redis):** TLS Redis (`rediss://...`) shared by gateway and workers for sliding-window rate limiting and worker heartbeat discovery.
-- **Workers (Railway / Docker):** Long-running container(s) built from `Dockerfile` (`INSTALL_WORKER_DEPS=true` when using `onnx-text`).
+- **Workers (Render / Docker):** Docker web service (Singapore region, health check `/healthz`) built from `Dockerfile` (`INSTALL_WORKER_DEPS=true` when using `onnx-text`).
 
 Required environment variables (names only):
 - **Gateway (Vercel):** `REDIS_URL`, `API_KEYS`, `WORKER_AUTH_TOKEN`
-- **Worker (Railway):** `SERVICE`, `REDIS_URL`, `ADVERTISE_URL`, `WORKER_ID`, `WORKER_AUTH_TOKEN`, `MODEL_BACKEND` (plus `MODEL_PATH`, `ORT_INTRA_OP_THREADS`, `MAX_BATCH_SIZE`, `MAX_WAIT_MS` as needed)
+- **Worker (Render):** `SERVICE`, `REDIS_URL`, `ADVERTISE_URL`, `WORKER_ID`, `WORKER_AUTH_TOKEN`, `MODEL_BACKEND` (plus `MODEL_PATH`, `ORT_INTRA_OP_THREADS`, `MAX_BATCH_SIZE`, `MAX_WAIT_MS` as needed)
 
 **Worker authentication (`WORKER_AUTH_TOKEN`):** When set, the gateway sends `X-Worker-Token` on every worker `/infer` call and the worker enforces it (constant-time `hmac.compare_digest`) on `POST /infer` and `GET /metrics` while keeping `GET /healthz` open. If unset (e.g. local dev, `docker-compose.yml`, or `k8s/` with Prometheus scraping), the worker logs a startup warning and allows unauthenticated access.
 
@@ -102,6 +102,7 @@ Required environment variables (names only):
 - The live demo runs the `hash-embed` backend unless stated otherwise.
 - The benchmark tables in `## Findings` were measured on a local long-running setup (Apple M4, loopback), not the live deployment.
 - On serverless (Vercel), the gateway's in-process state (registry cache, in-flight counts, circuit breaker) is per-instance, so power-of-two-choices routing is effectively random there.
+- On Render's free tier, the worker sleeps after ~15 minutes without inbound traffic, so its Redis heartbeat expires and the gateway reports no live workers (`503 {"detail":"no live workers"}`) until a request wakes it; keep it awake with an external `/healthz` pinger (e.g., cron-job.org or UptimeRobot every 5 minutes) or use a paid always-on instance.
 
 ## HalluciSense integration
 
